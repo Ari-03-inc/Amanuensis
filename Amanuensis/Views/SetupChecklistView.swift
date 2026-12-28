@@ -115,13 +115,13 @@ struct SetupChecklistView: View {
         }
     }
 
-    /// The local route: one model recommended for the mode's language. Every mode in a language it handles
-    /// switches to it from Apple Speech, or from a model without that language.
+    /// The local route: one model recommended for the mode's language. Every mode in a language it is
+    /// recommended for switches to it from Apple Speech, or from a model without that language.
     @ViewBuilder private func recommendedRow(_ recommended: ModelDescriptor) -> some View {
         if model.library.installedModelIDs.contains(recommended.id) {
             HStack {
                 detail(
-                    "\(recommended.name) is installed. Modes it can transcribe switch to it from Apple Speech, or from a model without their language."
+                    "\(recommended.name) is installed. Modes in languages it is recommended for switch to it from Apple Speech, or from a model without their language."
                 )
                 Spacer()
                 Button("Use \(recommended.name)") { Task { await model.downloadAndUseRecommendedSpeech() } }
@@ -135,7 +135,7 @@ struct SetupChecklistView: View {
                 downloadTitle: "Download and use",
                 // A download started elsewhere, such as in Models, does not switch modes when it ends.
                 note: progress == nil || model.recommendedSpeechDownloads.contains(recommended.id)
-                    ? "When the download finishes, modes it can transcribe switch to it from Apple Speech, or from a model without their language."
+                    ? "When the download finishes, modes in languages it is recommended for switch to it from Apple Speech, or from a model without their language."
                     : nil,
                 onDownload: { Task { await model.downloadAndUseRecommendedSpeech() } },
                 onCancel: { model.library.cancelDownload(recommended.id) })

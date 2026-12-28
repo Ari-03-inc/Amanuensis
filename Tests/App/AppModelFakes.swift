@@ -234,6 +234,8 @@ enum CredentialStore {
 }
 
 enum ModelCatalog {
-    @MainActor static var recommended: ModelDescriptor?
-    @MainActor static func recommendedSpeech(for language: SpeechLanguage) -> ModelDescriptor? { recommended }
+    @MainActor static var recommended: [SpeechLanguage: ModelDescriptor] = [:]
+    @MainActor static func recommendedSpeech(for language: SpeechLanguage) -> ModelDescriptor? {
+        recommended[language]
+    }
 }

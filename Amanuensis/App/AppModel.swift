@@ -928,8 +928,8 @@ final class AppModel {
     }
 
     /// The setup checklist's local route: download the model recommended for the current mode's language
-    /// if needed, then move every mode whose language it handles and that is still on Apple Speech, or on
-    /// a model without that language. A mode given another model meanwhile keeps it, and cancel or failure
+    /// if needed, then move every mode in a language it is recommended for from Apple Speech, or from a
+    /// model without that language. A mode given another model meanwhile keeps it, and cancel or failure
     /// leaves every mode alone.
     func downloadAndUseRecommendedSpeech() async {
         guard let recommended = recommendedSpeech else { return }
@@ -943,7 +943,8 @@ final class AppModel {
         }
         for index in modes.indices {
             let language = language(for: modes[index])
-            guard before[modes[index].id] == modes[index].speechModelID, recommended.declares(language),
+            guard before[modes[index].id] == modes[index].speechModelID,
+                ModelCatalog.recommendedSpeech(for: language)?.id == recommended.id,
                 let speech = effectiveModel(modes[index].speechModelID),
                 speech.engine == .apple || !readiness.canTranscribe(language, with: speech)
             else { continue }
@@ -952,34 +953,32 @@ final class AppModel {
         saveConfiguration()
     }
 
-    /// Whether the setup checklist can offer Apple Speech in place of the current mode's model. Not while
-    /// the model this step offers downloads, which would carry on out of sight.
-    var canUseAppleSpeechInstead: Bool {
-        guard let speech = currentSpeechModel, needsAppleSpeech(currentMode) else { return false }
-        let offered =
-            readiness.canTranscribe(language(for: currentMode), with: speech) ? speech : recommendedSpeech
-        return offered.map { library.progress[$0.id] == nil } ?? true
-    }
+    /// Whether the setup checklist can offer Apple Speech in place of the current mode's model.
+    var canUseAppleSpeechInstead: Bool { canMoveToAppleSpeech(currentMode) }
 
     /// Moves the current mode to Apple Speech, with every other mode its model leaves unable to record.
     func useAppleSpeechInstead() {
-        guard canUseAppleSpeechInstead else { return }
         let current = currentMode.speechModelID
         for index in modes.indices
-        where modes[index].speechModelID == current && needsAppleSpeech(modes[index]) {
+        where modes[index].speechModelID == current && canMoveToAppleSpeech(modes[index]) {
             modes[index].speechModelID = "apple-speech"
         }
         saveConfiguration()
     }
 
-    /// Whether the mode's model cannot record in its language yet and Apple Speech has that language.
-    /// False until macOS has said which languages it supports, because the switch is saved.
-    private func needsAppleSpeech(_ mode: DictationMode) -> Bool {
+    /// Whether the mode cannot record with its model yet, Apple Speech has its language, and no download
+    /// is running that would let it record. False until macOS has said which languages it supports,
+    /// because the switch is saved.
+    private func canMoveToAppleSpeech(_ mode: DictationMode) -> Bool {
         let language = language(for: mode)
         guard let code = language.languageCode, appleSpeech.locales?[code] != nil,
-            let speech = effectiveModel(mode.speechModelID), speech.engine != .apple
+            let speech = effectiveModel(mode.speechModelID), speech.engine != .apple,
+            readiness.blocker(for: speech, language: language) != nil
         else { return false }
-        return readiness.blocker(for: speech, language: language) != nil
+        let offered =
+            readiness.canTranscribe(language, with: speech)
+            ? speech : ModelCatalog.recommendedSpeech(for: language)
+        return offered.map { library.progress[$0.id] == nil } ?? true
     }
 
     /// The local model the setup checklist offers for the current mode's language, if any handles it.

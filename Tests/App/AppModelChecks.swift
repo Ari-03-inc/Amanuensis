@@ -31,7 +31,7 @@ struct AppModelChecks {
         ("A recording is transcribed, pasted and saved", dictationCompletes),
         ("A fresh install starts on the default model and keeps a later choice", freshInstallDefault),
         ("The recommended download replaces a model without the language", recommendedDownloadReplaces),
-        ("Apple Speech leaves modes that already record alone", appleSpeechLeavesWorkingModes),
+        ("Apple Speech leaves modes that record, or soon will, alone", appleSpeechLeavesWorkingModes),
         ("Sleep while Stop is still closing the file keeps the audio", stopThenSleepKeepsAudio),
         ("Sleep during a History retry keeps the retry's audio", sleepDuringRetryKeepsAudio),
         ("Cancel during a History retry removes the retry's audio", cancelDuringRetryRemovesAudio),
@@ -93,31 +93,46 @@ struct AppModelChecks {
         model.modes[1].language = .english
         model.settings.dictationLanguage = .code("sv")
         try expect(!model.canUseAppleSpeechInstead, "Apple Speech lacks Swedish here")
-        ModelCatalog.recommended = model.library.models.first { $0.id == "parakeet-v3" }
-        defer { ModelCatalog.recommended = nil }
+        let models = model.library.models
+        ModelCatalog.recommended[.code("sv")] = models.first { $0.id == "parakeet-v3" }
+        ModelCatalog.recommended[.english] = models.first { $0.id == DictationMode.defaultSpeechModelID }
+        defer { ModelCatalog.recommended = [:] }
+        // Parakeet has English too, but English modes wait for the model recommended for English.
+        model.modes[3].language = .english
+        model.modes[3].speechModelID = "apple-speech"
         // A model the user picks during the download stays.
-        model.library.duringInstall = { model.modes[2].speechModelID = "cohere-transcribe-2-nano" }
+        model.library.duringInstall = { [weak model] in
+            model?.modes[2].speechModelID = "cohere-transcribe-2-nano"
+        }
         await model.downloadAndUseRecommendedSpeech()
         for (index, mode) in model.modes.enumerated() {
-            let speech =
-                [1: DictationMode.defaultSpeechModelID, 2: "cohere-transcribe-2-nano"][index] ?? "parakeet-v3"
+            let kept = [
+                1: DictationMode.defaultSpeechModelID, 2: "cohere-transcribe-2-nano", 3: "apple-speech",
+            ]
+            let speech = kept[index] ?? "parakeet-v3"
             try expect(mode.speechModelID == speech, "\(mode.name) uses \(speech)")
         }
     }
 
     @MainActor static func appleSpeechLeavesWorkingModes() async throws {
-        let model = makeModel()
-        let installed = DictationMode.defaultSpeechModelID
-        model.library.installedModelIDs = [installed]
-        for index in model.modes.indices { model.modes[index].speechModelID = installed }
-        model.appleSpeech.locales?["sv"] = Locale(identifier: "sv_SE")
-        model.modes[1].language = .code("sv")
-        model.settings.selectedModeID = model.modes[1].id
-        try expect(model.canUseAppleSpeechInstead, "Apple Speech has Swedish and the model does not")
-        model.useAppleSpeechInstead()
-        for (index, mode) in model.modes.enumerated() {
-            let speech = index == 1 ? "apple-speech" : installed
-            try expect(mode.speechModelID == speech, "\(mode.name) uses \(speech)")
+        let shared = DictationMode.defaultSpeechModelID
+        for downloading in [false, true] {
+            let model = makeModel()
+            if downloading {
+                model.library.progress[shared] = 0.5
+            } else {
+                model.library.installedModelIDs = [shared]
+            }
+            for index in model.modes.indices { model.modes[index].speechModelID = shared }
+            model.appleSpeech.locales?["sv"] = Locale(identifier: "sv_SE")
+            model.modes[1].language = .code("sv")
+            model.settings.selectedModeID = model.modes[1].id
+            try expect(model.canUseAppleSpeechInstead, "Apple Speech has Swedish and the model does not")
+            model.useAppleSpeechInstead()
+            for (index, mode) in model.modes.enumerated() {
+                let speech = index == 1 ? "apple-speech" : shared
+                try expect(mode.speechModelID == speech, "\(mode.name) uses \(speech)")
+            }
         }
     }
 
