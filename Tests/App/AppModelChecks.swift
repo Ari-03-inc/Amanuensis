@@ -116,8 +116,12 @@ struct AppModelChecks {
 
     @MainActor static func appleSpeechLeavesWorkingModes() async throws {
         let shared = DictationMode.defaultSpeechModelID
+        defer { ModelCatalog.recommended = [:] }
         for downloading in [false, true] {
             let model = makeModel()
+            // A plain download of Swedish's recommendation never takes over the mode, so it does not count.
+            ModelCatalog.recommended[.code("sv")] = model.library.models.first { $0.id == "parakeet-v3" }
+            model.library.progress["parakeet-v3"] = 0.5
             if downloading {
                 model.library.progress[shared] = 0.5
             } else {

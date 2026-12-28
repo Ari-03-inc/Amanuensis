@@ -975,10 +975,11 @@ final class AppModel {
             let speech = effectiveModel(mode.speechModelID), speech.engine != .apple,
             readiness.blocker(for: speech, language: language) != nil
         else { return false }
-        let offered =
-            readiness.canTranscribe(language, with: speech)
-            ? speech : ModelCatalog.recommendedSpeech(for: language)
-        return offered.map { library.progress[$0.id] == nil } ?? true
+        if readiness.canTranscribe(language, with: speech) { return library.progress[speech.id] == nil }
+        // A download started in Models never takes over a mode; only Download and use does.
+        return ModelCatalog.recommendedSpeech(for: language).map {
+            !recommendedSpeechDownloads.contains($0.id)
+        } ?? true
     }
 
     /// The local model the setup checklist offers for the current mode's language, if any handles it.
