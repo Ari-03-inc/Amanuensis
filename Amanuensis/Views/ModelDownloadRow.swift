@@ -44,8 +44,9 @@ struct ModelDownloadRow: View {
 }
 
 /// A download's state under a model's name: byte progress with Cancel while it runs, or what a failed
-/// download kept with Discard. Both buttons sit beside the byte count, away from where Download was,
-/// so a double-click on Download cannot cancel the download it just started.
+/// download kept with Discard. An error that kept nothing has Dismiss. Cancel and Discard sit beside
+/// the byte count, away from where Download was, so a double-click on Download cannot cancel the
+/// download it just started.
 struct ModelDownloadStatus: View {
     let name: String
     let progress: DownloadProgress?
@@ -71,8 +72,15 @@ struct ModelDownloadStatus: View {
             }
         }
         if let error {
-            Label(error, systemImage: "exclamationmark.triangle").font(.caption)
-                .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Label(error, systemImage: "exclamationmark.triangle").font(.caption)
+                    .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                // With bytes kept, Discard above clears the error too.
+                if progress == nil, resumable == nil {
+                    Button("Dismiss", action: onCancel).controlSize(.small)
+                        .accessibilityLabel("Dismiss error for \(name)")
+                }
+            }
         }
     }
 }

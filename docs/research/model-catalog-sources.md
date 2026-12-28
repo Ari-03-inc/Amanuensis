@@ -66,6 +66,16 @@ Each row's `summary` states what the model is, who made it, and whether it is En
 
 - **November 23 rows.** Moondream's card calls Parakeet Ultra "a post-trained version of parakeet-tdt-0.6b-v3". The 8-bit Whisper's size is compared with the row it stands beside. As with 0.6B, "1.7B" is the model's name: the hub's safetensors metadata for `Qwen/Qwen3-ASR-1.7B` reports 2,349,217,408 parameters.
 
+## Families and best models
+
+Each row's `group` is the family the Models screen lists it under. The file keeps a family's rows together, best first, and the screen marks the first one **Best**. That is a judgment, from the measurements below where there are any:
+
+- **Parakeet:** Ultra. At least as accurate as V3 in the total of every group measured on November 23, with half the download and memory. V2 was not in that comparison; it is last because it is English only.
+- **Whisper:** large-v3-turbo 8-bit. Nearly always the same text as full-precision turbo, faster, with about half the download. The other checkpoints were not compared; they follow from the largest to the smallest, newest first.
+- **Cohere:** Transcribe 2, the default model. Fewer LibriSpeech errors than 2 Nano. The March 2026 checkpoint was not compared.
+- **Qwen:** 1.7B. More accurate than 0.6B in every group, but about 2.8 times slower with twice the memory.
+- **Moonshine:** Base, only because it is the larger model. The two were not compared.
+
 ## Conversions compared with their publishers' weights
 
 November 23, 2026. The three rows added that day are conversions, so each was compared tensor by tensor with the publisher's own file.

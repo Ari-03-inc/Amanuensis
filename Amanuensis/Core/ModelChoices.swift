@@ -78,7 +78,8 @@ struct ModelListOptions: Equatable, Sendable {
     }
 
     enum Order: String, CaseIterable, Sendable {
-        case catalog = "Catalog order"
+        /// Catalog order, which the Models screen divides into a `ModelGroup` per family.
+        case family = "Family"
         case smallest = "Smallest download"
         case fastest = "Fastest on this Mac"
     }
@@ -88,7 +89,7 @@ struct ModelListOptions: Equatable, Sendable {
     /// A language code. Speech models that cannot transcribe it are left out; nil means any language.
     var language: String? = nil
     var search = ""
-    var order: Order = .catalog
+    var order: Order = .family
 
     /// The rows to show. `speeds` holds seconds per 30 s of audio for measured models. Models without a
     /// size or a measurement follow the others; ties keep catalog order.
@@ -114,7 +115,7 @@ struct ModelListOptions: Equatable, Sendable {
         }
         let key: (ModelDescriptor) -> Double? =
             switch order {
-            case .catalog: { _ in nil }
+            case .family: { _ in nil }
             case .smallest: { $0.byteCount.map(Double.init) }
             case .fastest: { speeds[$0.id] }
             }
@@ -128,5 +129,41 @@ struct ModelListOptions: Equatable, Sendable {
                 }
             }
             .map(\.element)
+    }
+}
+
+/// The models the Models screen lists under one heading, such as every Whisper checkpoint, best first.
+struct ModelGroup: Identifiable, Equatable, Sendable {
+    var name: String
+    var models: [ModelDescriptor]
+    /// The model to start with, when the catalog has several to choose from. APIs have none: they are
+    /// separate providers, not sizes of one model.
+    var bestID: String?
+    var id: String { name }
+
+    /// Divides rows in catalog order into their groups. The best model is the first of its group in the
+    /// whole catalog, so filtering it out never passes the title to the next one.
+    static func groups(of rows: [ModelDescriptor], in catalog: [ModelDescriptor]) -> [ModelGroup] {
+        func name(_ model: ModelDescriptor) -> String { model.group ?? model.name }
+        var groups: [ModelGroup] = []
+        for row in rows {
+            if let index = groups.firstIndex(where: { $0.name == name(row) }) {
+                groups[index].models.append(row)
+            } else {
+                let all = catalog.filter { name($0) == name(row) }
+                groups.append(
+                    ModelGroup(
+                        name: name(row), models: [row],
+                        bestID: all.count > 1 && row.isLocal ? all.first?.id : nil))
+            }
+        }
+        return groups
+    }
+
+    /// What a folded group shows: its first model and any in `keeping`, such as installed ones, so
+    /// folding never hides a model someone already uses. A group without a best model shows everything.
+    func folded(keeping: Set<String>) -> [ModelDescriptor] {
+        guard bestID != nil else { return models }
+        return models.enumerated().filter { $0.offset == 0 || keeping.contains($0.element.id) }.map(\.element)
     }
 }
