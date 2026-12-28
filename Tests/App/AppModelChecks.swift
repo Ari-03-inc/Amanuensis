@@ -29,6 +29,7 @@ struct AppModelChecks {
 
     @MainActor static let checks: [(String, @MainActor () async throws -> Void)] = [
         ("A recording is transcribed, pasted and saved", dictationCompletes),
+        ("A fresh install starts on the default model and keeps a later choice", freshInstallDefault),
         ("Sleep while Stop is still closing the file keeps the audio", stopThenSleepKeepsAudio),
         ("Sleep during a History retry keeps the retry's audio", sleepDuringRetryKeepsAudio),
         ("Cancel during a History retry removes the retry's audio", cancelDuringRetryRemovesAudio),
@@ -51,6 +52,27 @@ struct AppModelChecks {
         try expect(entry.finalText == "Hello from the fake speech engine", "final text: \(entry.finalText)")
         try expect(TextDelivery.current?.delivered == [entry.finalText], "The text was pasted once")
         try expect(audioExists(entry, in: model), "The audio is kept")
+    }
+
+    @MainActor static func freshInstallDefault() async throws {
+        let model = AppModel()
+        let expected = DictationMode.freshSpeechModelID(
+            for: model.settings.language, models: model.library.models)
+        try expect(model.modes.allSatisfy { $0.speechModelID == expected }, "Modes start on \(expected)")
+        // Apple Speech cannot detect the language, so a mode that needs that keeps its model.
+        model.settings.dictationLanguage = .english
+        model.settings.automaticModeSelection = false
+        model.settings.selectedModeID = model.modes[0].id
+        for index in model.modes.indices {
+            model.modes[index].speechModelID = DictationMode.defaultSpeechModelID
+        }
+        model.modes[1].language = .automatic
+        model.useAppleSpeechInstead()
+        let reopened = AppModel()
+        for (index, mode) in reopened.modes.enumerated() {
+            let kept = index == 1 ? DictationMode.defaultSpeechModelID : "apple-speech"
+            try expect(mode.speechModelID == kept, "\(mode.name) uses \(kept) after a restart")
+        }
     }
 
     @MainActor static func stopThenSleepKeepsAudio() async throws {
@@ -139,11 +161,12 @@ struct AppModelChecks {
 
     // MARK: Helpers
 
-    /// A fresh AppModel that dictates in English, which the speech stand-in transcribes, whatever the
-    /// Mac's language.
+    /// A fresh AppModel that dictates in English with Apple Speech, which the speech stand-in transcribes,
+    /// whatever the Mac's language.
     @MainActor static func makeModel() -> AppModel {
         let model = AppModel()
         model.settings.dictationLanguage = .english
+        for index in model.modes.indices { model.modes[index].speechModelID = "apple-speech" }
         return model
     }
 

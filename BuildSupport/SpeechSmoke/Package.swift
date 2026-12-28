@@ -14,8 +14,8 @@ let package = Package(
         .package(path: "../../Packages/LocalSpeech"),
         .package(
             url: "https://github.com/Blaizzy/mlx-audio-swift.git",
-            revision: "01dec7c9bdce3088a6b6b7ab9f2e403458195efb"),
-        .package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.31.6"),
+            revision: "ea001a1087a813abd1d73d7267fb9f807bddb319"),
+        .package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.33.1"),
     ],
     targets: [
         .executableTarget(name: "SpeechSmoke", dependencies: ["LocalSpeech"]),

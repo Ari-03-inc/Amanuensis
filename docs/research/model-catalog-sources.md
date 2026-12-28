@@ -1,6 +1,6 @@
 # Model catalog sources
 
-Checked November 10, 2026; the rows added on November 23 are marked. `Amanuensis/Models/ModelCatalog.json` holds the catalog rows. JSON has no comments, so this note records where its sizes, language lists and detection flags come from.
+Checked November 10, 2026; the rows added on November 23 and December 27 are marked. `Amanuensis/Models/ModelCatalog.json` holds the catalog rows. JSON has no comments, so this note records where its sizes, language lists and detection flags come from.
 
 ## Download sizes
 
@@ -24,6 +24,8 @@ Checked November 10, 2026; the rows added on November 23 are marked. `Amanuensis
 | parakeet-v2 | mlx-community/parakeet-tdt-0.6b-v2 | 2,471,863,880 |
 | parakeet-v3 | mlx-community/parakeet-tdt-0.6b-v3 | 2,509,042,622 |
 | parakeet-ultra (November 23) | selcukkubur/parakeet-ultra-mlx @ `b554592c50b2a48471add2daa3d46fa9f00fef5e` | 1,254,941,238 |
+| cohere-transcribe-2 (December 27) | mlx-community/cohere-transcribe-2.0-8bit @ `062c60e1cbad7fdb2591235b569fb8ba6b709f8b` | 2,569,736,947 |
+| cohere-transcribe-2-nano (December 27) | mlx-community/cohere-transcribe-2.0-nano-8bit @ `a672c2ff33b580749bd81473b4526a1a0b021e9f` | 566,710,495 |
 | cohere-transcribe | beshkenadze/cohere-transcribe-03-2026-mlx-4bit | 1,505,850,601 |
 | moonshine-tiny | moonshine-ai/moonshine-tiny @ `390624ed33d594443aa4aa221f5b9f283b545b5a` | 110,383,982 |
 | moonshine-base | moonshine-ai/moonshine-base @ `7a73d8d55ac0ba2ef3ae761593f6784b51f96dcf` | 248,074,798 |
@@ -43,6 +45,7 @@ Codes are BCP-47 language subtags.
 - **Parakeet Ultra.** The same 25 languages, in [Moondream's card](https://huggingface.co/moondream/parakeet-ultra) metadata at `73175eb7aeb0d82f1e2a6b53b3aabc10a90bcd0b`, which says the languages and tokenizer are V3's. Licence CC BY 4.0 (card metadata, repeated by the conversion's card); it requires crediting Moondream and NVIDIA.
 - **Whisper large-v3-turbo 8-bit.** The 100 languages of large-v3-turbo: its `tokenizer_config.json`, `tokenizer.json` and `generation_config.json` are byte-identical to the pinned OpenAI ones. The conversion's card states no licence; the weights are OpenAI's (see below), whose card says MIT.
 - **Qwen3-ASR 1.7B.** The same 30 `support_languages` as the 0.6B row. Licence Apache 2.0 (card metadata of the conversion and of `Qwen/Qwen3-ASR-1.7B`).
+- **Cohere Transcribe 2 and 2 Nano.** The 14 languages in Cohere's cards for [2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) at `e7a14c47621a0b2f905fe22e42f601ac0e218201` and [2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) at `d99838e261282b5198596c33d7a106ca66230ff0`, which also say both detect the language. The runtime accepts the same 14 codes and `auto`, and refuses others. Licence Apache 2.0 (card metadata of both, and of the conversions).
 - **Cohere Transcribe.** The 14 languages in [Cohere's model card](https://huggingface.co/CohereLabs/cohere-transcribe-03-2026) at `d552dadc2922ba6f6c1f994f8db904d52dcaf942`. The card says it "does not feature explicit, automatic language detection". The pinned MLX runtime maps the same 14 codes and silently uses English for any other code.
 - **Moonshine Tiny and Base.** English, per the `language` metadata of both cards at the pinned revisions. Licence MIT (card metadata). The runtime takes no language.
 - **Qwen3-ASR 0.6B.** The 30 names in the checkpoint's `config.json` `support_languages` (identical in the 4-bit and 8-bit conversions), as codes. Filipino is stored as `tl`, the code the catalog already uses for it. `LocalSpeechFamily` passes the runtime the English name of the code, which matches all 30 names. Licence Apache 2.0 (card metadata).
@@ -94,13 +97,30 @@ Fixtures: LibriSpeech test-clean, eight speakers, 111 to 126 s of continuous rea
 
 Joining quiet and loud clips is a limit of every model here, not only the new ones. With FLEURS English at its original levels (-14 to -64 dBFS) Whisper turbo in both forms and Qwen3-ASR 1.7B dropped whole quiet sentences beside loud ones, 1.7B more than 0.6B (14.7% against 5.1%, and 36.9% against 6.5% with live cuts). Raised to one level the same sentences came back (6.1% against 6.5%, live 4.8% against 6.5%), and alone, at their original level, 1.7B was as accurate as 0.6B or better on 28 of 30 English and Korean sentences. `SpeechSegmenter` does not send a whole segment to any model unless some 20 ms frame in it rises above -60 dBFS RMS; a quieter sentence still reaches the model when it shares a segment with louder speech.
 
+## Rows added December 27, 2026
+
+Cohere Transcribe 2 and 2 Nano need `mlx-audio-swift` `ea001a1` and MLX Swift 0.33.1, up from `01dec7c` and 0.31.6. Measured on an Apple M4 Pro with 24 GiB, network denied, through `LocalSpeechEngine`, English chosen except where noted. This Mac had no Metal Toolchain then, so the MLX shaders were compiled from the package's sources at run time with the fast math Xcode uses by default, not taken from a normal build. Afterwards a normal Release build, shaders included, transcribed the English fixture with both models and Parakeet V2 through `Scripts/check-packaged-speech.sh`.
+
+Fixtures: 499 one-second recordings of ten words from the Speech Commands v0.02 test set; 229 clips of background noise from the same set (Parakeet: 51 of them); LibriSpeech dev-clean-2, 26 speakers, 20.9 minutes, sentences joined and cut as while recording. Errors are word errors after lowercasing and dropping punctuation.
+
+| Model | Words right | Words missed | Noise clips given text | LibriSpeech |
+| --- | --: | --: | --: | --: |
+| **cohere-transcribe-2** | 457 | 17 | 0 of 229 | 2.1% |
+| **cohere-transcribe-2-nano** | 453 | 10 | 0 of 229 | 2.6% |
+| parakeet-v2, 0.5 s padding | 383 | 43 | 3 of 51 | 2.4% |
+| parakeet-v2, 0.1 s padding | 412 | 7 | 0 of 51 | 2.4% |
+
+- **Detection.** With no language, both returned Cohere's 28 FLEURS test clips, two per language, in their language: 0.3% character difference from Cohere's own output for 2.0, 2.2% for Nano. On one-word clips Nano is less sure: 9 of 249 English words came back in another script, so its summary suggests choosing a language.
+- **Parakeet padding.** The new runtime lost more one-word clips with Parakeet V2 (82 of 998 empty against 64). At full precision both runtimes gave identical text for all 998, with 103 empty, which fits reduced-precision rounding tipping borderline clips, though it does not rule out a change in the runtime's bf16 code. Parakeet normalizes each segment by its own mean and variance, which the engine's 0.5 s of digital silence on each side skews; less of it avoids most of the loss. With 0.1 s the old and new runtimes missed 3 and 7 of 499. Parakeet V3 got 197 of 249 words right instead of 183 and wrote text for 1 of 51 noise clips instead of 29; its LibriSpeech errors went from 2.4% to 2.7%, and Parakeet Ultra's from 2.8% to 2.7%.
+- **Cohere padding** stays at 0.5 s. With 0.1 s the 2.0 model missed 4 words instead of 17, but Nano invented sentences for 10 of the 229 noise clips.
+
 ## Detection
 
-`detectsLanguage` is true only for Parakeet V3 and Ultra, Qwen3-ASR, Nemotron 3.5 ASR and the API transcription rows. The OpenAI-compatible row leaves detection to the server, like the other API rows.
+`detectsLanguage` is true only for Cohere Transcribe 2 and 2 Nano, Parakeet V3 and Ultra, Qwen3-ASR, Nemotron 3.5 ASR and the API transcription rows. The OpenAI-compatible row leaves detection to the server, like the other API rows.
 
 Measured on November 10, 2026 with `BuildSupport/SpeechSmoke` and network denied, after downloading each model through `ModelLibrary`. Qwen3-ASR with no language returned the source sentence for Chinese, Japanese, French and English fixtures. Nemotron with no language (its `auto` prompt) did the same for English, French, German, Japanese and Spanish. Moonshine checkpoints are English only. `LocalSpeechEngine` now refuses to run a family that cannot detect without a language, and a LocalSpeech test checks that no catalog row claims detection its family lacks. Parakeet V3, Parakeet Ultra and Qwen3-ASR 1.7B detection was measured on November 23; see the section above.
 
-The pinned `mlx-audio-swift` (`01dec7c`) README says that omitting the language lets Whisper auto-detect. Its code only drops the language token from the decoder prompt; it does not run Whisper's detection step. On November 10, 2026, Whisper Tiny with no language turned a 4-second synthesized French sentence into a line of dots, and the English fixture into "k". German, Spanish and Japanese clips came out close to their sources. Because of that, no Whisper row claims detection. Parakeet ignores the language parameter, and Apple Speech has no detection mode.
+The `mlx-audio-swift` README, checked at `01dec7c`, says that omitting the language lets Whisper auto-detect. Its code only drops the language token from the decoder prompt; it does not run Whisper's detection step. On November 10, 2026, Whisper Tiny with no language turned a 4-second synthesized French sentence into a line of dots, and the English fixture into "k". German, Spanish and Japanese clips came out close to their sources. Because of that, no Whisper row claims detection. Parakeet ignores the language parameter, and Apple Speech has no detection mode.
 
 ## Families tried and not added
 

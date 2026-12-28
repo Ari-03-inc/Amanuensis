@@ -27,7 +27,7 @@ struct RecordingReadinessTests {
         requireLocalProcessing: true, installedModelIDs: [], connectedProviders: [],
         appleSpeechReadyLanguages: [], appleSpeechLanguages: ["en", "fr"], cleanupHelperAvailable: true)
 
-    @Test func freshInstallModesNeedAppleSpeechAndRecordWithoutS1Mini() {
+    @Test func appleSpeechModesNeedItsAssetsAndRecordWithoutS1Mini() {
         #expect(
             fresh.blocker(
                 speech: apple, cleanup: nil, cleanupModelID: nil, language: .english, identifySpeakers: false)

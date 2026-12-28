@@ -153,7 +153,7 @@ Review fixtures with dense speech (German 47.0 s and French 40.7 s at 16 kHz; Sp
 
 Live is worse than the old windows for Whisper Tiny German (9.6% against 7.2%) and French (7.2% against 6.4%) and Qwen3-ASR Italian (6.0% against 4.5%); the whole-file pass is worse for Qwen3-ASR French (2.4% against 0.8%), Whisper Tiny French (8.0% against 6.4%) and Nemotron Spanish (2.0% against 1.4%).
 
-Each segment is padded with 0.5 s of silence. Without it, Cohere invented whole sentences for three Italian segments that had only 0.1 s of pause on each side (WER 71.6% against 2.2% for the old windows). Padding is a mitigation, not a fix: a reviewer still saw invented sentences on another Italian clip with padding only at the end, and with 12-second minimum segments even with padding; it costs model time, from 2% for Whisper to 16% for Nemotron, and was slightly worse than no padding for some model and language pairs. Invented text at some segment boundaries remains a known limitation.
+Each segment is padded with 0.5 s of silence (0.1 s for Parakeet since [December 27](model-catalog-sources.md#rows-added-december-27-2026)). Without it, Cohere invented whole sentences for three Italian segments that had only 0.1 s of pause on each side (WER 71.6% against 2.2% for the old windows). Padding is a mitigation, not a fix: a reviewer still saw invented sentences on another Italian clip with padding only at the end, and with 12-second minimum segments even with padding; it costs model time, from 2% for Whisper to 16% for Nemotron, and was slightly worse than no padding for some model and language pairs. Invented text at some segment boundaries remains a known limitation.
 
 ### Failures
 

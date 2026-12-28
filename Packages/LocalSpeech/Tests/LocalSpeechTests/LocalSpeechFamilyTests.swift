@@ -54,6 +54,21 @@ import Testing
     }
 }
 
+@Test func eachCohereGenerationRecognizesOnlyItsOwnConfiguration() throws {
+    let first = try LocalSpeechFamily.named("cohere")
+    let second = try LocalSpeechFamily.named("cohere2")
+    let firstConfiguration = Data(#"{"model_type":"cohere_asr"}"#.utf8)
+    let secondConfiguration = Data(#"{"model_type":"cohere_asr_v2"}"#.utf8)
+    try first.checkConfiguration(firstConfiguration)
+    try second.checkConfiguration(secondConfiguration)
+    #expect(throws: LocalSpeechError.unrecognizedConfiguration("Cohere Transcribe")) {
+        try first.checkConfiguration(secondConfiguration)
+    }
+    #expect(throws: LocalSpeechError.unrecognizedConfiguration("Cohere Transcribe 2")) {
+        try second.checkConfiguration(firstConfiguration)
+    }
+}
+
 @Test func runtimesReceiveTheLanguageInTheirOwnForm() throws {
     #expect(try LocalSpeechFamily.named("whisper").languageArgument("jv") == "jw")
     #expect(try LocalSpeechFamily.named("moonshine").languageArgument("en") == nil)
@@ -61,6 +76,7 @@ import Testing
     #expect(qwen.languageArgument("ja") == "Japanese")
     #expect(qwen.languageArgument("tl") == "Filipino")
     #expect(qwen.languageArgument(nil) == nil)
+    #expect(try LocalSpeechFamily.named("cohere2").languageArgument(nil) == "auto")
     let nemotron = try LocalSpeechFamily.named("nemotron")
     #expect(nemotron.languageArgument(nil) == "auto")
     #expect(nemotron.languageArgument("zh") == "zh-CN")

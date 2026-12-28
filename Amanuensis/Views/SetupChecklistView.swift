@@ -93,6 +93,14 @@ struct SetupChecklistView: View {
             } else if let speech, case .modelNotInstalled = blocker, speech.repository != nil {
                 detail("\(mode) uses \(speech.name), which is not installed yet.")
                 downloadRow(speech)
+                // Hidden during a download, which would carry on out of sight once this step is done.
+                if model.library.progress[speech.id] == nil,
+                    let apple = model.library.models.first(where: { $0.engine == .apple }),
+                    model.readiness.canTranscribe(model.language(for: model.currentMode), with: apple)
+                {
+                    Button("Use Apple Speech instead", action: model.useAppleSpeechInstead)
+                        .buttonStyle(.link).font(.callout)
+                }
             } else {
                 detail(blocker?.errorDescription ?? "Choose a speech model for \(mode).")
             }

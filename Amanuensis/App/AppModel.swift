@@ -179,6 +179,10 @@ final class AppModel {
                 supported: Set(library.models.filter { $0.purpose == .speech }.flatMap { $0.languages ?? [] })
             )
         }
+        if opened?.hasSavedConfiguration == false {
+            let speech = DictationMode.freshSpeechModelID(for: settings.language, models: library.models)
+            for index in modes.indices { modes[index].speechModelID = speech }
+        }
         cloud = CloudProviders(
             allowCloud: { [weak self] in self?.settings.requireLocalProcessing == false },
             compatibleBaseURL: { [weak self] in self?.settings.compatibleBaseURL })
@@ -941,6 +945,20 @@ final class AppModel {
             && recommended.declares(language(for: modes[index]))
         {
             modes[index].speechModelID = recommended.id
+        }
+        saveConfiguration()
+    }
+
+    /// The setup checklist's way out of downloading the current mode's model: every mode that uses it
+    /// records with Apple Speech instead, if Apple Speech handles the mode's language.
+    func useAppleSpeechInstead() {
+        guard let apple = library.models.first(where: { $0.engine == .apple }) else { return }
+        let current = currentMode.speechModelID
+        for index in modes.indices
+        where modes[index].speechModelID == current
+            && readiness.canTranscribe(language(for: modes[index]), with: apple)
+        {
+            modes[index].speechModelID = "apple-speech"
         }
         saveConfiguration()
     }

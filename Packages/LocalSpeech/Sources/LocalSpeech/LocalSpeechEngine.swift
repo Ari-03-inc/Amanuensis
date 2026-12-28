@@ -269,6 +269,7 @@ public actor LocalSpeechEngine {
 private struct SpeechRequest {
     let language: String?
     let maxTokens: Int?
+    let paddingSeconds: Double
 
     init(family name: String, language: String?) throws {
         let family = try LocalSpeechFamily.named(name)
@@ -277,6 +278,7 @@ private struct SpeechRequest {
         }
         self.language = family.languageArgument(language)
         maxTokens = family.maxTokens
+        paddingSeconds = family.paddingSeconds
     }
 
     /// The one model call for a segment, whether it was cut while recording or from the file.
@@ -288,19 +290,22 @@ private struct SpeechRequest {
         if segment.sampleRate != 16_000 {
             samples = try resampleAudio(samples, from: Int(segment.sampleRate), to: 16_000)
         }
-        // A cut can leave only 0.1 s of pause on each side. Padding lowers, but does not remove, the odds
-        // that a model invents sentences there: Cohere did for three Italian segments without it and not
-        // with 0.3 or 0.5 s, yet still did on another Italian clip and with 12-second segments. It costs
-        // model time, from 2% for Whisper to 16% for Nemotron.
-        let padding = [Float](repeating: 0, count: 8_000)
+        let padding = [Float](repeating: 0, count: Int(paddingSeconds * 16_000))
         samples = padding + samples + padding
         let parameters = STTGenerateParameters(
             maxTokens: maxTokens ?? min(model.defaultGenerationParameters.maxTokens, 1024),
             temperature: 0, language: language, chunkDuration: 30, minChunkDuration: 0.1
         )
-        let text = autoreleasepool {
-            model.generate(audio: MLXArray(samples), generationParameters: parameters).text
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = try autoreleasepool {
+            // Cohere Transcribe 2's protocol method stops the process on any error; this overload throws.
+            let output =
+                if let cohere = model as? CohereTranscribe2Model {
+                    try cohere.generate(
+                        audio: MLXArray(samples), generationParameters: parameters, options: .init())
+                } else {
+                    model.generate(audio: MLXArray(samples), generationParameters: parameters)
+                }
+            return output.text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return SegmentText(text: text, seconds: (ContinuousClock.now - started) / .seconds(1))
     }
