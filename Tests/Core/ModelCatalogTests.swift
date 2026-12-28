@@ -47,6 +47,16 @@ struct ModelCatalogTests {
         #expect(!summaries.contains(""))
     }
 
+    /// The Models screen and the mode pickers list rows in file order, so a family's rows stay together.
+    @Test func everyRowNamesItsGroupAndGroupsAreNotSplit() {
+        for purpose in ModelPurpose.allCases {
+            let names = models.filter { $0.purpose == purpose }.map { $0.group ?? "" }
+            #expect(!names.contains(""))
+            let runs = names.enumerated().filter { $0.offset == 0 || names[$0.offset - 1] != $0.element }
+            #expect(runs.count == Set(names).count, "a \(purpose.rawValue) group is split")
+        }
+    }
+
     @Test func downloadsArePinnedAndSized() {
         // Every model that runs on this Mac from managed files is downloaded.
         let downloadable = models.filter { $0.location == .local }

@@ -131,7 +131,7 @@ struct ModelListOptionsTests {
         #expect(
             ids(ModelListOptions(place: .api))
                 == ["openai-transcribe", "groq-transcribe", "compatible-transcribe"])
-        #expect(ids(ModelListOptions(search: "moonshine")) == ["moonshine-tiny", "moonshine-base"])
+        #expect(ids(ModelListOptions(search: "moonshine")) == ["moonshine-base", "moonshine-tiny"])
     }
 
     @Test func aLanguageKeepsOnlySpeechModelsThatTranscribeIt() {
@@ -166,7 +166,54 @@ struct ModelListOptionsTests {
         #expect(order == ["parakeet-v2", "whisper-tiny"])
         let partly = ids(ModelListOptions(order: .fastest), speeds: ["moonshine-base": 1])
         #expect(partly.first == "moonshine-base")
-        #expect(Array(partly.dropFirst().prefix(2)) == ["apple-speech", "parakeet-v2"])
+        #expect(Array(partly.dropFirst().prefix(2)) == ["apple-speech", "parakeet-ultra"])
+    }
+}
+
+/// How the Models screen divides the bundled catalog into families.
+struct ModelGroupTests {
+    private let models: [ModelDescriptor]
+
+    init() throws {
+        models = try ModelDescriptor.catalog(from: Data(contentsOf: ModelCatalogTests.catalogURL))
+    }
+
+    private func groups(_ belongs: (ModelDescriptor) -> Bool) -> [ModelGroup] {
+        ModelGroup.groups(of: models.filter(belongs), in: models)
+    }
+
+    @Test func eachFamilyIsOneGroupThatStartsWithItsBestModel() {
+        let speech = groups { $0.purpose == .speech }
+        #expect(
+            speech.map(\.name) == [
+                "Apple Speech", "Parakeet", "Whisper", "Cohere", "Moonshine", "Qwen", "Nemotron", "API",
+            ])
+        #expect(
+            speech.map(\.bestID) == [
+                nil, "parakeet-ultra", "whisper-large-v3-turbo-8bit", "cohere-transcribe-2", "moonshine-base",
+                "qwen3-asr-1.7b", nil, nil,
+            ])
+        // Both Cohere generations run on different engines but are one family.
+        #expect(speech[3].models.map(\.id).last == "cohere-transcribe")
+        #expect(groups { $0.purpose == .cleanup }.map(\.name) == ["S1-mini", "API"])
+    }
+
+    @Test func aFoldedGroupKeepsItsFirstModelAndTheOnesInUse() throws {
+        let speech = groups { $0.purpose == .speech }
+        let whisper = try #require(speech.first { $0.name == "Whisper" })
+        #expect(whisper.folded(keeping: []).map(\.id) == ["whisper-large-v3-turbo-8bit"])
+        #expect(
+            whisper.folded(keeping: ["whisper-tiny", "parakeet-v2"]).map(\.id)
+                == ["whisper-large-v3-turbo-8bit", "whisper-tiny"])
+        // Each API is another provider, so none is folded away.
+        let api = try #require(speech.last)
+        #expect(api.folded(keeping: []) == api.models && api.models.count == 3)
+    }
+
+    @Test func filteringOutTheBestModelLeavesNoOtherModelCalledBest() throws {
+        let whisper = try #require(groups { $0.id.hasPrefix("whisper-tiny") }.first)
+        #expect(whisper.bestID == "whisper-large-v3-turbo-8bit")
+        #expect(whisper.folded(keeping: []).map(\.id) == ["whisper-tiny"])
     }
 }
 

@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The catalog, one purpose at a time, narrowed by where models run, a language and a search, in catalog,
-/// size or measured speed order. Each row states facts that differ between models and offers what can
+/// The catalog, one purpose at a time, narrowed by where models run, a language and a search. By default
+/// it is one card per family, folded to the best model and the ones in use; size and measured speed
+/// orders compare across families in one card. Each row states facts that differ between models and offers what can
 /// be done with it now: download, connect, try, or use in a mode.
 struct ModelsView: View {
     @Bindable var model: AppModel
@@ -10,6 +11,8 @@ struct ModelsView: View {
     @State private var selectedAPI: ModelDescriptor?
     @State private var pendingRemoval: ModelDescriptor?
     @State private var operationError: String?
+    /// Names of the groups showing every model.
+    @State private var unfolded: Set<String> = []
     /// Built when Apple Speech's languages arrive rather than on every render: sorting language names
     /// is slow, and download progress renders this screen several times a second.
     @State private var languageCodes: [String] = []
@@ -100,16 +103,25 @@ struct ModelsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(rows) { descriptor in
+                    if options.order == .family {
+                        let kept = keptModelIDs(usedBy: usedBy)
+                        LazyVStack(alignment: .leading, spacing: 22) {
+                            ForEach(ModelGroup.groups(of: rows, in: models)) { group in
+                                groupSection(group, kept: kept) { descriptor in
+                                    modelRow(
+                                        descriptor, readiness: readiness,
+                                        usedBy: usedBy[descriptor.id] ?? [], speed: speeds[descriptor.id],
+                                        isBest: descriptor.id == group.bestID)
+                                }
+                            }
+                        }
+                    } else {
+                        card(rows) { descriptor in
                             modelRow(
                                 descriptor, readiness: readiness, usedBy: usedBy[descriptor.id] ?? [],
                                 speed: speeds[descriptor.id])
-                            Divider().padding(.leading, 62)
                         }
                     }
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary))
                 }
             }
 
@@ -177,6 +189,63 @@ struct ModelsView: View {
         .fixedSize()
     }
 
+    /// One family: its name, a button that unfolds it, and its models. A family of one model with the
+    /// same name, such as Apple Speech, needs no heading. A search shows every match, so nothing folds.
+    @ViewBuilder private func groupSection(
+        _ group: ModelGroup, kept: Set<String>,
+        @ViewBuilder row: @escaping (ModelDescriptor) -> some View
+    ) -> some View {
+        let folded = group.folded(keeping: kept)
+        let hidden = group.models.count - folded.count
+        let folds = hidden > 0 && options.search.trimmingCharacters(in: .whitespaces).isEmpty
+        let isUnfolded = unfolded.contains(group.name)
+        VStack(alignment: .leading, spacing: 8) {
+            if group.models.map(\.name) != [group.name] {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(group.name).font(.title3.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    if group.models.count > 1 {
+                        Text("\(group.models.count) models").font(.caption).foregroundStyle(.secondary)
+                    }
+                    // Beside the name rather than under the rows, so it stays put when they change.
+                    if folds {
+                        Button(isUnfolded ? "Show fewer" : "Show \(hidden) more") {
+                            if isUnfolded { unfolded.remove(group.name) } else { unfolded.insert(group.name) }
+                        }
+                        .buttonStyle(.link).font(.callout)
+                        .accessibilityLabel(
+                            isUnfolded
+                                ? "Show fewer \(group.name) models"
+                                : "Show \(hidden) more \(group.name) models")
+                    }
+                }
+                .padding(.leading, 4)
+            }
+            card(folds && !isUnfolded ? folded : group.models, row: row)
+        }
+    }
+
+    private func card(
+        _ rows: [ModelDescriptor], @ViewBuilder row: @escaping (ModelDescriptor) -> some View
+    ) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(rows) { descriptor in
+                if descriptor.id != rows.first?.id { Divider().padding(.leading, 62) }
+                row(descriptor)
+            }
+        }
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary))
+    }
+
+    /// Models a folded family still shows: installed, used by a mode, or with a download to follow.
+    private func keptModelIDs(usedBy: [String: [String]]) -> Set<String> {
+        let library = model.library
+        return library.installedModelIDs.union(usedBy.keys).union(library.progress.keys)
+            .union(library.errors.keys)
+            .union(library.models.map(\.id).filter { library.resumable($0) != nil })
+    }
+
     /// Mode names by the model IDs they use, for "Used by".
     private func modeNames() -> [String: [String]] {
         model.modes.reduce(into: [:]) { names, mode in
@@ -203,7 +272,8 @@ struct ModelsView: View {
     }
 
     private func modelRow(
-        _ descriptor: ModelDescriptor, readiness: RecordingReadiness, usedBy: [String], speed: Double?
+        _ descriptor: ModelDescriptor, readiness: RecordingReadiness, usedBy: [String], speed: Double?,
+        isBest: Bool = false
     ) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: descriptor.purpose == .speech ? "waveform" : "text.badge.checkmark")
@@ -215,6 +285,14 @@ struct ModelsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     Text(descriptor.name).font(.system(size: 14, weight: .semibold))
+                    if isBest, let family = descriptor.group {
+                        Text("Best")
+                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(.tint)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.14), in: Capsule())
+                            .help("The \(family) model to start with")
+                            .accessibilityLabel("Best \(family) model")
+                    }
                     if let badge = languageBadges[descriptor.id] {
                         Text(badge.title)
                             .font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)

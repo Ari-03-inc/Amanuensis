@@ -555,6 +555,10 @@ struct ModelDescriptor: Identifiable, Codable, Equatable, Sendable {
     /// refuse to run. Delete both fields' split, and `catalog(from:)`'s, once a release that cannot
     /// open this format no longer needs to open databases this build writes.
     var runtimeFamily: ModelFamily? = nil
+    /// The name the Models screen lists this model under, such as "Whisper". Two engines can share one,
+    /// as both Cohere generations do. The catalog lists each group's rows together, best first. Nil in
+    /// snapshots saved before groups existed.
+    var group: String? = nil
     var summary: String
     /// The bytes a download fetches, from the publisher's metadata for the pinned revision.
     var byteCount: Int64? = nil
