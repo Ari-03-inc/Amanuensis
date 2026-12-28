@@ -72,7 +72,7 @@ final class AudioCapture {
 
 @MainActor @Observable
 final class AppleSpeechEngine {
-    private(set) var locales: [String: Locale]? = ["en": Locale(identifier: "en_US")]
+    var locales: [String: Locale]? = ["en": Locale(identifier: "en_US")]
     private(set) var readyLanguages: Set<String> = ["en"]
     var transcript = "hello from the fake speech engine"
     /// While true, `transcribe` waits for `cancel`, as a long transcription would.
@@ -96,7 +96,11 @@ final class ModelLibrary {
     let models: [ModelDescriptor]
     var inUseModelIDs: Set<String> = []
     private(set) var installations: [String: ModelInstallation] = [:]
-    private(set) var installedModelIDs: Set<String> = []
+    var installedModelIDs: Set<String> = []
+    /// Any value stands for a running download.
+    var progress: [String: Double] = [:]
+    /// Runs while a model installs, as the user's changes would.
+    var duringInstall: () -> Void = {}
 
     init(rootURL: URL, installations: [ModelInstallation], onChange: @escaping ([ModelInstallation]) -> Void)
     {
@@ -105,7 +109,7 @@ final class ModelLibrary {
     }
 
     func refreshInstalledModels() {}
-    func install(_ model: ModelDescriptor) async throws {}
+    func install(_ model: ModelDescriptor) async throws { duringInstall() }
     func remove(_ model: ModelDescriptor) throws {}
     func localURL(for modelID: String) -> URL? { nil }
 }
@@ -230,5 +234,8 @@ enum CredentialStore {
 }
 
 enum ModelCatalog {
-    static func recommendedSpeech(for language: SpeechLanguage) -> ModelDescriptor? { nil }
+    @MainActor static var recommended: [SpeechLanguage: ModelDescriptor] = [:]
+    @MainActor static func recommendedSpeech(for language: SpeechLanguage) -> ModelDescriptor? {
+        recommended[language]
+    }
 }

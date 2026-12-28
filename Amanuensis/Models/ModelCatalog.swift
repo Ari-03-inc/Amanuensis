@@ -21,9 +21,9 @@ enum ModelCatalog {
     }()
 
     /// The local speech model the setup checklist offers to download for a language: the first of these
-    /// that can transcribe it. Parakeet V2 is the smallest fast choice for English.
+    /// that can transcribe it. Cohere Transcribe 2 covers 14 languages; the others extend the choice.
     static func recommendedSpeech(for language: SpeechLanguage) -> ModelDescriptor? {
-        ["parakeet-v2", "parakeet-v3", "whisper-large-v3-turbo"].lazy
+        [DictationMode.defaultSpeechModelID, "parakeet-v3", "whisper-large-v3-turbo"].lazy
             .compactMap { id in models.first { $0.id == id } }
             .first { $0.declares(language) }
     }

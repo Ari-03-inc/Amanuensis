@@ -29,6 +29,9 @@ struct AppModelChecks {
 
     @MainActor static let checks: [(String, @MainActor () async throws -> Void)] = [
         ("A recording is transcribed, pasted and saved", dictationCompletes),
+        ("A fresh install starts on the default model and keeps a later choice", freshInstallDefault),
+        ("The recommended download replaces a model without the language", recommendedDownloadReplaces),
+        ("Apple Speech leaves modes that record, or soon will, alone", appleSpeechLeavesWorkingModes),
         ("Sleep while Stop is still closing the file keeps the audio", stopThenSleepKeepsAudio),
         ("Sleep during a History retry keeps the retry's audio", sleepDuringRetryKeepsAudio),
         ("Cancel during a History retry removes the retry's audio", cancelDuringRetryRemovesAudio),
@@ -51,6 +54,90 @@ struct AppModelChecks {
         try expect(entry.finalText == "Hello from the fake speech engine", "final text: \(entry.finalText)")
         try expect(TextDelivery.current?.delivered == [entry.finalText], "The text was pasted once")
         try expect(audioExists(entry, in: model), "The audio is kept")
+    }
+
+    @MainActor static func freshInstallDefault() async throws {
+        let model = AppModel()
+        let expected = DictationMode.freshSpeechModelID(
+            for: model.settings.language, models: model.library.models)
+        try expect(model.modes.allSatisfy { $0.speechModelID == expected }, "Modes start on \(expected)")
+        // Apple Speech cannot detect the language, so a mode that needs that keeps its model.
+        model.settings.dictationLanguage = .english
+        model.settings.automaticModeSelection = false
+        model.settings.selectedModeID = model.modes[0].id
+        for index in model.modes.indices {
+            model.modes[index].speechModelID = DictationMode.defaultSpeechModelID
+        }
+        model.modes[1].language = .automatic
+        // Not offered before macOS says what it supports, or while the model downloads.
+        let locales = model.appleSpeech.locales
+        model.appleSpeech.locales = nil
+        try expect(!model.canUseAppleSpeechInstead, "Unknown Apple Speech languages are not offered")
+        model.appleSpeech.locales = locales
+        model.library.progress[DictationMode.defaultSpeechModelID] = 0.5
+        try expect(!model.canUseAppleSpeechInstead, "Apple Speech is not offered during the download")
+        model.library.progress = [:]
+        model.useAppleSpeechInstead()
+        let reopened = AppModel()
+        for (index, mode) in reopened.modes.enumerated() {
+            let kept = index == 1 ? DictationMode.defaultSpeechModelID : "apple-speech"
+            try expect(mode.speechModelID == kept, "\(mode.name) uses \(kept) after a restart")
+        }
+    }
+
+    @MainActor static func recommendedDownloadReplaces() async throws {
+        let model = makeModel()
+        for index in model.modes.indices {
+            model.modes[index].speechModelID = DictationMode.defaultSpeechModelID
+        }
+        model.modes[1].language = .english
+        model.settings.dictationLanguage = .code("sv")
+        try expect(!model.canUseAppleSpeechInstead, "Apple Speech lacks Swedish here")
+        let models = model.library.models
+        ModelCatalog.recommended[.code("sv")] = models.first { $0.id == "parakeet-v3" }
+        ModelCatalog.recommended[.english] = models.first { $0.id == DictationMode.defaultSpeechModelID }
+        defer { ModelCatalog.recommended = [:] }
+        // Parakeet has English too, but English modes wait for the model recommended for English.
+        model.modes[3].language = .english
+        model.modes[3].speechModelID = "apple-speech"
+        // A model the user picks during the download stays.
+        model.library.duringInstall = { [weak model] in
+            model?.modes[2].speechModelID = "cohere-transcribe-2-nano"
+        }
+        await model.downloadAndUseRecommendedSpeech()
+        for (index, mode) in model.modes.enumerated() {
+            let kept = [
+                1: DictationMode.defaultSpeechModelID, 2: "cohere-transcribe-2-nano", 3: "apple-speech",
+            ]
+            let speech = kept[index] ?? "parakeet-v3"
+            try expect(mode.speechModelID == speech, "\(mode.name) uses \(speech)")
+        }
+    }
+
+    @MainActor static func appleSpeechLeavesWorkingModes() async throws {
+        let shared = DictationMode.defaultSpeechModelID
+        defer { ModelCatalog.recommended = [:] }
+        for downloading in [false, true] {
+            let model = makeModel()
+            // A plain download of Swedish's recommendation never takes over the mode, so it does not count.
+            ModelCatalog.recommended[.code("sv")] = model.library.models.first { $0.id == "parakeet-v3" }
+            model.library.progress["parakeet-v3"] = 0.5
+            if downloading {
+                model.library.progress[shared] = 0.5
+            } else {
+                model.library.installedModelIDs = [shared]
+            }
+            for index in model.modes.indices { model.modes[index].speechModelID = shared }
+            model.appleSpeech.locales?["sv"] = Locale(identifier: "sv_SE")
+            model.modes[1].language = .code("sv")
+            model.settings.selectedModeID = model.modes[1].id
+            try expect(model.canUseAppleSpeechInstead, "Apple Speech has Swedish and the model does not")
+            model.useAppleSpeechInstead()
+            for (index, mode) in model.modes.enumerated() {
+                let speech = index == 1 ? "apple-speech" : shared
+                try expect(mode.speechModelID == speech, "\(mode.name) uses \(speech)")
+            }
+        }
     }
 
     @MainActor static func stopThenSleepKeepsAudio() async throws {
@@ -139,11 +226,12 @@ struct AppModelChecks {
 
     // MARK: Helpers
 
-    /// A fresh AppModel that dictates in English, which the speech stand-in transcribes, whatever the
-    /// Mac's language.
+    /// A fresh AppModel that dictates in English with Apple Speech, which the speech stand-in transcribes,
+    /// whatever the Mac's language.
     @MainActor static func makeModel() -> AppModel {
         let model = AppModel()
         model.settings.dictationLanguage = .english
+        for index in model.modes.indices { model.modes[index].speechModelID = "apple-speech" }
         return model
     }
 

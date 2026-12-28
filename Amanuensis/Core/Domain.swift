@@ -173,6 +173,16 @@ struct DictationMode: Identifiable, Codable, Equatable, Sendable {
 
     static let initial: [DictationMode] = ModePreset.allCases.map { make(preset: $0) }
 
+    /// The local model a fresh install's modes start with, and the first the setup checklist offers.
+    static let defaultSpeechModelID = "cohere-transcribe-2"
+
+    /// What a fresh install's modes record with: the default model if it transcribes the language, else
+    /// Apple Speech.
+    static func freshSpeechModelID(for language: SpeechLanguage, models: [ModelDescriptor]) -> String {
+        models.contains { $0.id == defaultSpeechModelID && $0.declares(language) }
+            ? defaultSpeechModelID : "apple-speech"
+    }
+
     /// Icons offered when creating a mode. Any SF Symbol name can still be stored.
     static let symbolChoices: [String] = [
         "mic", "bubble.left", "envelope", "note.text", "person.2", "wand.and.stars", "doc.text",

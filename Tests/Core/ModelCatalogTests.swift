@@ -31,6 +31,15 @@ struct ModelCatalogTests {
         for old in DictationMode.legacyModelIDs.keys { #expect(!ids.contains(old)) }
     }
 
+    @Test func freshInstallsStartOnTheDefaultModelWhereItHandlesTheLanguage() {
+        func start(_ language: SpeechLanguage) -> String {
+            DictationMode.freshSpeechModelID(for: language, models: models)
+        }
+        #expect(start(.english) == "cohere-transcribe-2")
+        #expect(start(.code("ja")) == "cohere-transcribe-2")
+        #expect(start(.code("sv")) == "apple-speech")
+    }
+
     /// The Models screen shows the summary to tell rows apart, so no two rows may share one.
     @Test func everyRowHasItsOwnSummary() {
         let summaries = models.map(\.summary)

@@ -27,6 +27,12 @@ public struct LocalSpeechFamily: Sendable {
     /// Every value the runtime's language table accepts, for runtimes that silently fall back on an
     /// unknown one. Copied from the pinned checkpoint; a test checks every catalog language lands in it.
     var languageArguments: Set<String>? = nil
+    /// Silence added before and after each segment. A cut can leave only 0.1 s of pause on each side, and
+    /// padding lowers, but does not remove, the odds that a model invents sentences there: the March
+    /// Cohere did for three Italian segments without it and not with 0.3 or 0.5 s, yet still did on another
+    /// Italian clip and with 12-second segments. It costs model time, from 2% for Whisper to 16% for
+    /// Nemotron.
+    var paddingSeconds = 0.5
     /// The shortest segment while recording. A family whose every call pays a fixed cost can ask for
     /// longer ones; the file pass after Stop uses the same value so reused texts match.
     public internal(set) var liveMinimumSeconds = SpeechSegmenter.minimumSeconds
@@ -60,15 +66,29 @@ public struct LocalSpeechFamily: Sendable {
                 return vocabulary?.isEmpty == false
             },
             languageArgument: { $0 },
-            load: { try ParakeetModel.fromDirectory($0) }),
+            load: { try ParakeetModel.fromDirectory($0) },
+            // Parakeet normalizes each segment by its own mean and variance, which digital silence skews.
+            // At 0.5 s V2 returned nothing for 43 of 499 real one-word recordings and V3 wrote text for 29 of
+            // 51 clips of noise; at 0.1 s, 7 and 1.
+            paddingSeconds: 0.1),
         LocalSpeechFamily(
             name: "cohere", displayName: "Cohere Transcribe",
             requiredFiles: ["config.json", "tokenizer.model", "tokenizer_config.json"],
             // Upstream silently substitutes English for nil or any code outside its fourteen languages.
             detectsLanguage: false,
-            recognizes: { ($0["model_type"] as? String)?.contains("cohere") == true },
+            // Transcribe 2 has its own runtime and entry.
+            recognizes: { $0["model_type"] as? String == "cohere_asr" },
             languageArgument: { $0 },
             load: { try CohereTranscribeModel.fromDirectory($0) }),
+        LocalSpeechFamily(
+            name: "cohere2", displayName: "Cohere Transcribe 2",
+            requiredFiles: ["config.json", "tokenizer.json", "tokenizer_config.json"],
+            detectsLanguage: true,
+            recognizes: { $0["model_type"] as? String == "cohere_asr_v2" },
+            languageArgument: { $0 ?? "auto" },
+            load: { try await CohereTranscribe2Model.fromModelDirectory($0) },
+            // The runtime refuses any other language.
+            languageArguments: Set(CohereTranscribe2Model.languages + ["auto"])),
         LocalSpeechFamily(
             name: "moonshine", displayName: "Moonshine",
             requiredFiles: ["config.json", "tokenizer.json"],
