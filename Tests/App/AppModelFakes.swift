@@ -72,7 +72,7 @@ final class AudioCapture {
 
 @MainActor @Observable
 final class AppleSpeechEngine {
-    private(set) var locales: [String: Locale]? = ["en": Locale(identifier: "en_US")]
+    var locales: [String: Locale]? = ["en": Locale(identifier: "en_US")]
     private(set) var readyLanguages: Set<String> = ["en"]
     var transcript = "hello from the fake speech engine"
     /// While true, `transcribe` waits for `cancel`, as a long transcription would.
@@ -97,6 +97,8 @@ final class ModelLibrary {
     var inUseModelIDs: Set<String> = []
     private(set) var installations: [String: ModelInstallation] = [:]
     private(set) var installedModelIDs: Set<String> = []
+    /// Any value stands for a running download.
+    var progress: [String: Double] = [:]
 
     init(rootURL: URL, installations: [ModelInstallation], onChange: @escaping ([ModelInstallation]) -> Void)
     {
@@ -230,5 +232,6 @@ enum CredentialStore {
 }
 
 enum ModelCatalog {
-    static func recommendedSpeech(for language: SpeechLanguage) -> ModelDescriptor? { nil }
+    @MainActor static var recommended: ModelDescriptor?
+    @MainActor static func recommendedSpeech(for language: SpeechLanguage) -> ModelDescriptor? { recommended }
 }

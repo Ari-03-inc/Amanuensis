@@ -84,25 +84,19 @@ struct SetupChecklistView: View {
                     .disabled(model.phase.isBusy)
                 }
                 if let recommended = model.recommendedSpeech { recommendedRow(recommended) }
-            } else if speech?.engine == .apple, case .unsupportedLanguage(_, let language) = blocker {
-                // Apple Speech lacks this language; a local model that has it is the way forward.
-                detail(
-                    "Apple Speech can't transcribe \(language.name) on this Mac. Download a local model that can."
-                )
-                if let recommended = model.recommendedSpeech { recommendedRow(recommended) }
             } else if let speech, case .modelNotInstalled = blocker, speech.repository != nil {
                 detail("\(mode) uses \(speech.name), which is not installed yet.")
                 downloadRow(speech)
-                // Hidden during a download, which would carry on out of sight once this step is done.
-                if model.library.progress[speech.id] == nil,
-                    let apple = model.library.models.first(where: { $0.engine == .apple }),
-                    model.readiness.canTranscribe(model.language(for: model.currentMode), with: apple)
-                {
-                    Button("Use Apple Speech instead", action: model.useAppleSpeechInstead)
-                        .buttonStyle(.link).font(.callout)
-                }
             } else {
                 detail(blocker?.errorDescription ?? "Choose a speech model for \(mode).")
+                if case .unsupportedLanguage = blocker, let recommended = model.recommendedSpeech {
+                    recommendedRow(recommended)
+                }
+            }
+            if blocker != nil, let speech, model.canUseAppleSpeechInstead {
+                Button("Use Apple Speech instead", action: model.useAppleSpeechInstead)
+                    .buttonStyle(.link).font(.callout)
+                detail("Modes on \(speech.name) in a language Apple Speech handles switch to it.")
             }
             if case .unsupportedLanguage = blocker {
                 Button("Change the language or model in Modes") {
@@ -119,13 +113,13 @@ struct SetupChecklistView: View {
         }
     }
 
-    /// The local route: one model recommended for the mode's language that replaces Apple Speech in
-    /// every mode still using it whose language it handles.
+    /// The local route: one model recommended for the mode's language. Every mode in a language it handles
+    /// switches to it from Apple Speech, or from a model without that language.
     @ViewBuilder private func recommendedRow(_ recommended: ModelDescriptor) -> some View {
         if model.library.installedModelIDs.contains(recommended.id) {
             HStack {
                 detail(
-                    "\(recommended.name) is installed. Modes on Apple Speech in a language it handles can switch to it."
+                    "\(recommended.name) is installed. Modes it can transcribe switch to it from Apple Speech, or from a model without their language."
                 )
                 Spacer()
                 Button("Use \(recommended.name)") { Task { await model.downloadAndUseRecommendedSpeech() } }
@@ -139,7 +133,7 @@ struct SetupChecklistView: View {
                 downloadTitle: "Download and use",
                 // A download started elsewhere, such as in Models, does not switch modes when it ends.
                 note: progress == nil || model.isDownloadingRecommendedSpeech
-                    ? "Modes on Apple Speech in a language it handles switch to it when the download finishes."
+                    ? "When the download finishes, modes it can transcribe switch to it from Apple Speech, or from a model without their language."
                     : nil,
                 onDownload: { Task { await model.downloadAndUseRecommendedSpeech() } },
                 onCancel: { model.library.cancelDownload(recommended.id) })
