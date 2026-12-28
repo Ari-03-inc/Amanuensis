@@ -51,8 +51,8 @@ final class AppModel {
     private(set) var trial: ModelTrial?
     private(set) var accessibilityGranted = TextDelivery.isAccessibilityTrusted
     private(set) var microphoneAccess = AudioCapture.access
-    /// True while the setup checklist's own download runs, which moves Apple Speech modes when it ends.
-    private(set) var isDownloadingRecommendedSpeech = false
+    /// The models the setup checklist's Download and use is fetching. Each takes over modes when it ends.
+    private(set) var recommendedSpeechDownloads: Set<String> = []
     var isMovingRecorder = false
     var isEditingShortcut = false
     private var cancellationConfirmation = CancellationConfirmation() {
@@ -929,20 +929,22 @@ final class AppModel {
 
     /// The setup checklist's local route: download the model recommended for the current mode's language
     /// if needed, then move every mode whose language it handles and that is still on Apple Speech, or on
-    /// a model without that language. Cancel or failure leaves the modes alone.
+    /// a model without that language. A mode given another model meanwhile keeps it, and cancel or failure
+    /// leaves every mode alone.
     func downloadAndUseRecommendedSpeech() async {
         guard let recommended = recommendedSpeech else { return }
+        let before = Dictionary(uniqueKeysWithValues: modes.map { ($0.id, $0.speechModelID) })
         // Recheck the disk first, so modes never move to a model whose files were removed outside the app.
         library.refreshInstalledModels()
         if !library.installedModelIDs.contains(recommended.id) {
-            guard !isDownloadingRecommendedSpeech else { return }
-            isDownloadingRecommendedSpeech = true
-            defer { isDownloadingRecommendedSpeech = false }
+            guard recommendedSpeechDownloads.insert(recommended.id).inserted else { return }
+            defer { recommendedSpeechDownloads.remove(recommended.id) }
             guard await download(recommended) else { return }
         }
         for index in modes.indices {
             let language = language(for: modes[index])
-            guard recommended.declares(language), let speech = effectiveModel(modes[index].speechModelID),
+            guard before[modes[index].id] == modes[index].speechModelID, recommended.declares(language),
+                let speech = effectiveModel(modes[index].speechModelID),
                 speech.engine == .apple || !readiness.canTranscribe(language, with: speech)
             else { continue }
             modes[index].speechModelID = recommended.id
@@ -950,29 +952,34 @@ final class AppModel {
         saveConfiguration()
     }
 
-    /// Whether the setup checklist can offer Apple Speech in place of the current mode's model. Not during
-    /// a download, which would carry on out of sight, or move the modes again when it finishes.
+    /// Whether the setup checklist can offer Apple Speech in place of the current mode's model. Not while
+    /// the model this step offers downloads, which would carry on out of sight.
     var canUseAppleSpeechInstead: Bool {
-        let mode = currentMode
-        return mode.speechModelID != "apple-speech" && appleSpeechTranscribes(mode)
-            && library.progress[mode.speechModelID] == nil && !isDownloadingRecommendedSpeech
+        guard let speech = currentSpeechModel, needsAppleSpeech(currentMode) else { return false }
+        let offered =
+            readiness.canTranscribe(language(for: currentMode), with: speech) ? speech : recommendedSpeech
+        return offered.map { library.progress[$0.id] == nil } ?? true
     }
 
-    /// Moves every mode on the current mode's model to Apple Speech, if it handles the mode's language.
+    /// Moves the current mode to Apple Speech, with every other mode its model leaves unable to record.
     func useAppleSpeechInstead() {
         guard canUseAppleSpeechInstead else { return }
         let current = currentMode.speechModelID
         for index in modes.indices
-        where modes[index].speechModelID == current && appleSpeechTranscribes(modes[index]) {
+        where modes[index].speechModelID == current && needsAppleSpeech(modes[index]) {
             modes[index].speechModelID = "apple-speech"
         }
         saveConfiguration()
     }
 
+    /// Whether the mode's model cannot record in its language yet and Apple Speech has that language.
     /// False until macOS has said which languages it supports, because the switch is saved.
-    private func appleSpeechTranscribes(_ mode: DictationMode) -> Bool {
-        guard let code = language(for: mode).languageCode else { return false }
-        return appleSpeech.locales?[code] != nil
+    private func needsAppleSpeech(_ mode: DictationMode) -> Bool {
+        let language = language(for: mode)
+        guard let code = language.languageCode, appleSpeech.locales?[code] != nil,
+            let speech = effectiveModel(mode.speechModelID), speech.engine != .apple
+        else { return false }
+        return readiness.blocker(for: speech, language: language) != nil
     }
 
     /// The local model the setup checklist offers for the current mode's language, if any handles it.

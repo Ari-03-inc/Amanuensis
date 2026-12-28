@@ -96,9 +96,11 @@ final class ModelLibrary {
     let models: [ModelDescriptor]
     var inUseModelIDs: Set<String> = []
     private(set) var installations: [String: ModelInstallation] = [:]
-    private(set) var installedModelIDs: Set<String> = []
+    var installedModelIDs: Set<String> = []
     /// Any value stands for a running download.
     var progress: [String: Double] = [:]
+    /// Runs while a model installs, as the user's changes would.
+    var duringInstall: () -> Void = {}
 
     init(rootURL: URL, installations: [ModelInstallation], onChange: @escaping ([ModelInstallation]) -> Void)
     {
@@ -107,7 +109,7 @@ final class ModelLibrary {
     }
 
     func refreshInstalledModels() {}
-    func install(_ model: ModelDescriptor) async throws {}
+    func install(_ model: ModelDescriptor) async throws { duringInstall() }
     func remove(_ model: ModelDescriptor) throws {}
     func localURL(for modelID: String) -> URL? { nil }
 }

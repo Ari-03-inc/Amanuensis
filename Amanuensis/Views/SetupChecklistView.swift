@@ -93,10 +93,12 @@ struct SetupChecklistView: View {
                     recommendedRow(recommended)
                 }
             }
-            if blocker != nil, let speech, model.canUseAppleSpeechInstead {
+            if let speech, model.canUseAppleSpeechInstead {
                 Button("Use Apple Speech instead", action: model.useAppleSpeechInstead)
                     .buttonStyle(.link).font(.callout)
-                detail("Modes on \(speech.name) in a language Apple Speech handles switch to it.")
+                detail(
+                    "Other modes that can't record with \(speech.name) switch too, if Apple Speech has their language."
+                )
             }
             if case .unsupportedLanguage = blocker {
                 Button("Change the language or model in Modes") {
@@ -132,7 +134,7 @@ struct SetupChecklistView: View {
                 error: model.library.errors[recommended.id],
                 downloadTitle: "Download and use",
                 // A download started elsewhere, such as in Models, does not switch modes when it ends.
-                note: progress == nil || model.isDownloadingRecommendedSpeech
+                note: progress == nil || model.recommendedSpeechDownloads.contains(recommended.id)
                     ? "When the download finishes, modes it can transcribe switch to it from Apple Speech, or from a model without their language."
                     : nil,
                 onDownload: { Task { await model.downloadAndUseRecommendedSpeech() } },
