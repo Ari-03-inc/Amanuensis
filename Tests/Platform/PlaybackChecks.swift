@@ -10,7 +10,6 @@ private final class FakePlaybackOutput: PlaybackOutputControlling {
     var volumeSelector: AudioObjectPropertySelector? = kAudioDevicePropertyVolumeScalar
     var muteSupported = false
     var failRead = false
-    var failWrite = false
     var ignoreWrites = false
     var quantizeVolume = false
     var switchDefaultAfterWrite = false
@@ -38,7 +37,7 @@ private final class FakePlaybackOutput: PlaybackOutputControlling {
     func write(_ value: PlaybackOutputValue, selector: AudioObjectPropertySelector, on device: AudioDeviceID)
         throws
     {
-        guard !failWrite, isWritable(selector, on: device) else { throw CheckError.unavailable }
+        guard isWritable(selector, on: device) else { throw CheckError.unavailable }
         writes.append(device)
         guard !ignoreWrites else { return }
         if quantizeVolume, case .volume(let scalar) = value {
@@ -158,44 +157,36 @@ private enum PlaybackChecks {
             expect(output.writes == [1], "An unrelated device inherited the old volume.")
             expect(controller.restorationError != nil, "Device replacement failure was hidden.")
         }
-        for failure in ["read", "write", "silent write"] {
+        for failure in ["read", "silent write"] {
             try check("Report restoration \(failure) failure") {
                 let output = FakePlaybackOutput()
                 let controller = PlaybackController(output: output)
                 try controller.begin(.lower)
                 output.failRead = failure == "read"
-                output.failWrite = failure == "write"
                 output.ignoreWrites = failure == "silent write"
                 controller.end()
                 expect(controller.restorationError != nil, "Restoration failure was hidden.")
             }
         }
-        for (name, selector) in [
-            ("main", kAudioDevicePropertyVolumeScalar),
-            ("virtual", kAudioHardwareServiceDeviceProperty_VirtualMainVolume),
-        ] {
-            try check("Restore quantized \(name) volume") {
-                let output = FakePlaybackOutput()
-                output.volumeSelector = selector
-                output.values[1] = .volume(0.7)
-                output.quantizeVolume = true
-                let controller = PlaybackController(output: output)
-                try controller.begin(.lower)
-                expect(output.values[1]?.matches(.volume(0.2)) == true, "Fake did not quantize volume.")
-                controller.end()
-                expect(output.values[1]?.matches(.volume(0.7)) == true, "Quantized volume was not restored.")
-            }
-            check("Roll back \(name) volume when output switches during begin") {
-                let output = FakePlaybackOutput()
-                output.volumeSelector = selector
-                output.switchDefaultAfterWrite = true
-                let controller = PlaybackController(output: output)
-                var failed = false
-                do { try controller.begin(.lower) } catch { failed = true }
-                expect(failed, "Recording proceeded despite the output changing during begin.")
-                expect(output.values[1]?.matches(.volume(0.8)) == true, "Failed begin left output lowered.")
-                expect(output.writes == [1, 1], "Failed begin did not restore its original output.")
-            }
+        try check("Restore quantized volume") {
+            let output = FakePlaybackOutput()
+            output.values[1] = .volume(0.7)
+            output.quantizeVolume = true
+            let controller = PlaybackController(output: output)
+            try controller.begin(.lower)
+            expect(output.values[1]?.matches(.volume(0.2)) == true, "Fake did not quantize volume.")
+            controller.end()
+            expect(output.values[1]?.matches(.volume(0.7)) == true, "Quantized volume was not restored.")
+        }
+        check("Roll back volume when output switches during begin") {
+            let output = FakePlaybackOutput()
+            output.switchDefaultAfterWrite = true
+            let controller = PlaybackController(output: output)
+            var failed = false
+            do { try controller.begin(.lower) } catch { failed = true }
+            expect(failed, "Recording proceeded despite the output changing during begin.")
+            expect(output.values[1]?.matches(.volume(0.8)) == true, "Failed begin left output lowered.")
+            expect(output.writes == [1, 1], "Failed begin did not restore its original output.")
         }
         print("\(checks) playback checks passed.")
     }

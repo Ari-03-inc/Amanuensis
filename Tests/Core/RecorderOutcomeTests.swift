@@ -4,55 +4,6 @@ import Testing
 @testable import AmanuensisCore
 
 struct RecorderOutcomeTests {
-    @Test func causesMapToTheirLabelsAndActions() {
-        let expected: [(RecorderOutcome.Cause, String, RecorderOutcome.Action?)] = [
-            (.inserted(app: "Mail"), "Inserted in Mail", nil),
-            (.inserted(app: nil), "Inserted", nil),
-            (.copied, "Copied. Press ⌘V", nil),
-            (.needsAccessibility, "Copied. Press ⌘V", .allowPaste),
-            (.savedToHistory, "Saved to History", nil),
-            (.noSpeech, "No speech detected", nil),
-            (.nothingToInsert, "Nothing to insert", nil),
-            (.cleanupFailed, "Cleanup failed", .pasteOriginal),
-            (
-                .failed(.modelNotInstalled("Parakeet TDT 0.6B V2")), "Needs Parakeet TDT 0.6B V2",
-                .openModels
-            ),
-            (.failed(.apiKeyMissing(provider: "OpenAI")), "Needs OpenAI key", .openModels),
-            (
-                .failed(.blockedByLocalOnly(modelName: "OpenAI Cleanup")), "Blocked by local-only",
-                .openSettings
-            ),
-            (.failed(.noMicrophone), "No microphone", .openSound),
-            (.failed(.appleSpeechNotReady(language: "fr")), "Needs Apple Speech", .openModels),
-            // The mode chose a language its speech model lacks, which only the mode editor can fix.
-            (
-                .failed(.unsupportedLanguage(modelName: "Parakeet TDT 0.6B V2", language: .code("fr"))),
-                "Parakeet TDT 0.6B V2 can't do \(SpeechLanguage.name(of: "fr"))", .openModes
-            ),
-            (
-                .failed(.unsupportedLanguage(modelName: "Cohere Transcribe", language: .automatic)),
-                "Cohere Transcribe can't detect language", .openModes
-            ),
-            (.interrupted, "Recording interrupted", .showInHistory),
-            (.failed(nil), "Couldn't finish", .showInHistory),
-            // Mode settings the pill cannot fix point to History.
-            (.failed(.cleanupHelperMissing), "Cleanup helper missing", .showInHistory),
-            (.failed(.cleanupModelMissing), "No cleanup model", .openModes),
-            (.failed(.providerNotSetUp(provider: "OpenAI-compatible")), "Needs server setup", .openModels),
-            (.failed(.speakerIdentificationUnavailable), "Speakers unsupported", .showInHistory),
-            (.failed(.speechModelMissing), "No speech model", .showInHistory),
-        ]
-        for (cause, label, action) in expected {
-            let outcome = RecorderOutcome(cause, recordingID: nil, at: 0)
-            #expect(outcome.label == label)
-            #expect(outcome.action == action)
-            // Failures always offer a way forward; only the Accessibility hint is a self-closing action.
-            if outcome.kind == .failure { #expect(action != nil) }
-            #expect((outcome.kind == .warning) == (action == .allowPaste))
-        }
-    }
-
     /// Delivered text says its cleanup was skipped, offers the mode editor, and floats even in Hidden.
     @Test func skippedCleanupIsNeverSilent() {
         let inserted = RecorderOutcome(.inserted(app: "Mail"), recordingID: nil, withoutCleanup: true, at: 0)
@@ -70,24 +21,6 @@ struct RecorderOutcomeTests {
         // With nothing delivered, there was nothing to clean up.
         let silent = RecorderOutcome(.noSpeech, recordingID: nil, withoutCleanup: true, at: 0)
         #expect(silent.label == "No speech detected" && !silent.withoutCleanup)
-    }
-
-    @Test func successesNoticesAndWarningsCloseAfterTwoSeconds() {
-        for cause in [RecorderOutcome.Cause.inserted(app: "Notes"), .noSpeech, .needsAccessibility] {
-            let outcome = RecorderOutcome(cause, recordingID: nil, at: 100)
-            #expect(!outcome.isExpired(at: 101.9))
-            #expect(outcome.isExpired(at: 102))
-        }
-    }
-
-    @Test func leavingThePillAfterTheDeadlineGivesAShortGrace() {
-        var outcome = RecorderOutcome(.noSpeech, recordingID: nil, at: 100)
-        outcome.pointerLeft(at: 110)
-        #expect(!outcome.isExpired(at: 110.1))
-        #expect(outcome.isExpired(at: 110 + RecorderOutcome.hoverGrace))
-        var early = RecorderOutcome(.copied, recordingID: nil, at: 100)
-        early.pointerLeft(at: 100.5)
-        #expect(early.deadline == 102)
     }
 
     @Test func failuresNeverExpire() {

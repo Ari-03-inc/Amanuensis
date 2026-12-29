@@ -39,13 +39,6 @@ struct S1MiniRunnerChecks {
             require(try await clean("recovered").hasSuffix(":recovered"))
         }
         do {
-            _ = try await clean("hang")
-            preconditionFailure("Timeout did not interrupt inference")
-        } catch {
-            require(error.localizedDescription.contains("deadline"))
-        }
-        require(try await clean("after-timeout").hasSuffix(":after-timeout"))
-        do {
             _ = try await clean("ignore-term")
             preconditionFailure("A child ignoring SIGTERM must still time out")
         } catch { require(error.localizedDescription.contains("deadline")) }

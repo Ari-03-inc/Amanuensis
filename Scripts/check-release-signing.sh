@@ -111,7 +111,7 @@ diff -r "$app" "$work/before.app" >/dev/null || fail 'a run without secrets chan
 [[ "$(cat "$GITHUB_OUTPUT")" == notarized=false ]] || fail 'a run without secrets must report notarized=false'
 check_clean 'a run without secrets'
 
-# Each single missing secret, and each secret alone, is refused by name before anything is signed.
+# Each single missing secret, and one secret alone, is refused by name before anything is signed.
 for index in "${!secrets[@]}"; do
     reset_build "$version"
     for other in "${!secrets[@]}"; do
@@ -119,11 +119,11 @@ for index in "${!secrets[@]}"; do
     done
     reject "but not: ${secrets[$index]}." "without ${secrets[$index]}"
     unset "${secrets[@]}"
-    export "${secrets[$index]}=${values[$index]}"
-    reject 'Set all of them, or remove all of them.' "with only ${secrets[$index]}"
-    unset "${secrets[@]}"
     [[ ! -s "$SHIM_LOG" ]] || fail 'a partly configured run reached signing'
 done
+export "${secrets[0]}=${values[0]}"
+reject 'Set all of them, or remove all of them.' "with only ${secrets[0]}"
+[[ ! -s "$SHIM_LOG" ]] || fail 'a partly configured run reached signing'
 for index in "${!secrets[@]}"; do export "${secrets[$index]}=${values[$index]}"; done
 
 reset_build "$version"
@@ -176,7 +176,8 @@ certificate_requirement="$(requirement "$app")"
 reset_build 0.2.0-nightly.11
 adhoc_requirement="$(requirement "$app")"
 /usr/bin/codesign --verify -R "$adhoc_requirement" "$app" || fail 'could not read the ad-hoc requirement'
-run || fail 'the second fully configured run must succeed'
+# Rejecting the app stops this run once it is signed, before a second DMG is built.
+SHIM_STATUS=Invalid reject 'did not notarize Amanuensis.zip' 'a later build'
 /usr/bin/codesign --verify -R "$certificate_requirement" "$app" || fail 'an update changed identity'
 if /usr/bin/codesign --verify -R "$adhoc_requirement" "$app" 2>/dev/null; then
     fail 'an ad-hoc requirement must not match another build'

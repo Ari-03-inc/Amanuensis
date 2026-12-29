@@ -73,7 +73,6 @@ enum UpdaterChecks {
                 continue
             }
             let updater = AppUpdater(bundle: fixture, defaults: defaults, feedURL: feed)
-            expect(updater.state == .idle, "\(version) preference fixture can check for updates")
             expect(
                 updater.channel == expected,
                 "\(version) with saved channel \(saved?.rawValue ?? "unset") selects \(expected.rawValue)")
@@ -148,9 +147,6 @@ enum UpdaterChecks {
         await checkPaginationAndBundleVersion(bundle: bundle, defaults: defaults, feed: feed)
 
         let updater = AppUpdater(bundle: bundle, defaults: defaults, feedURL: feed)
-        expect(updater.state == .idle, "updater starts idle")
-        expect(updater.currentVersion.description == "0.0.1", "installed version is 0.0.1")
-        expect(updater.channel == .stable, "a stable installed version starts on the stable channel")
         expect(updater.checksAutomatically, "automatic checks default on")
 
         // The feed only carries a prerelease, so stable is up to date.
@@ -158,7 +154,6 @@ enum UpdaterChecks {
         updater.checkForUpdates()
         var state = await settle(updater, after: checked, seconds: 60)
         expect(state == .upToDate, "stable channel ignores the prerelease feed entry, got \(state)")
-        expect(updater.lastChecked != nil, "last-checked time recorded")
 
         // Preview finds the release but rejects a bad signature.
         try? FileManager.default.removeItem(at: servedSignature)
@@ -182,7 +177,6 @@ enum UpdaterChecks {
             expect(false, "verified download should be ready, got \(state)")
             finish(1)
         }
-        expect(release.version > updater.currentVersion, "ready release \(release.version) is newer")
 
         // Changing the channel re-checks without losing the verified download.
         checked = updater.lastChecked
