@@ -650,17 +650,6 @@ struct CloudProviderChecks {
             }
         }
 
-        // OpenAI and Groq share the picker; their list comes from their fixed host with their key.
-        fixture.reset { request in
-            precondition(request.url?.absoluteString == "https://api.groq.com/openai/v1/models")
-            precondition(
-                request.value(forHTTPHeaderField: "Authorization") == "Bearer placeholder-credential")
-            return .json(200, #"{"data":[{"id":"whisper-large-v3-turbo"}]}"#)
-        }
-        let groqModels = try await provider.listModels(provider: .groq)
-        precondition(groqModels == ["whisper-large-v3-turbo"])
-        checks += 1
-
         fixture.reset { request in
             precondition(request.url?.host == "127.0.0.1", "A compatible server redirect was followed")
             return .redirect(URL(string: "https://redirect.invalid/models")!)

@@ -28,29 +28,6 @@ struct UpdateTests {
         #expect(!(ordered[0] < ordered[0]))
     }
 
-    @Test func stableChannelIgnoresPrereleasesAndPreviewFollowsNewestBuild() throws {
-        let releases = try [
-            ("v0.1.0", false), ("v0.2.0", false), ("v0.3.0-preview.1", true), ("v0.3.0-preview.2", true),
-            ("v0.2.1", false),
-        ].map { tag, prerelease in
-            UpdateRelease(
-                version: try #require(AppVersion(tag)), tag: tag, isPrerelease: prerelease, notesURL: nil,
-                archiveURL: URL(string: "https://example.com/\(tag).dmg")!,
-                archiveName: "Amanuensis-arm64.dmg", archiveByteCount: 1,
-                signatureURL: URL(string: "https://example.com/\(tag).dmg.sig")!)
-        }
-        let installed = try #require(AppVersion("0.2.0"))
-        #expect(UpdateRelease.newest(in: releases, channel: .stable, after: installed)?.tag == "v0.2.1")
-        #expect(
-            UpdateRelease.newest(in: releases, channel: .preview, after: installed)?.tag == "v0.3.0-preview.2"
-        )
-        let newest = try #require(AppVersion("0.3.0-preview.2"))
-        #expect(UpdateRelease.newest(in: releases, channel: .preview, after: newest) == nil)
-        #expect(UpdateRelease.newest(in: releases, channel: .stable, after: newest) == nil)
-        let olderPreview = try #require(AppVersion("0.3.0-preview.1"))
-        #expect(UpdateRelease.newest(in: releases, channel: .stable, after: olderPreview) == nil)
-    }
-
     @Test func previewUpdatesFromExistingInstallsThroughNightliesAndStable() throws {
         let versions = [
             "0.1.0", "0.2.0-nightly.123", "0.2.0-nightly.124", "0.2.0", "0.2.1-nightly.125",

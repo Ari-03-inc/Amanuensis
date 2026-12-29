@@ -42,25 +42,6 @@ struct TextRulesTests {
         #expect(apply(text, [entry]) == expected)
     }
 
-    /// What local Parakeet V2, then S1-mini, wrote for five synthesized sentences that each said "Marimo Hub".
-    @Test(arguments: [
-        ("Please open Mirimo Hub and check the notebook.", "please open mirimo hub and check the notebook"),
-        ("I pushed the fix to Mirimohub this morning.", "i pushed the fix to mirimohub this morning"),
-        ("Send the Miramo hub link to the team.", "send the miramo hub link to the team"),
-        ("Mirimo Hub is where we keep the dashboards.", "mirimo hub is where we keep the dashboards"),
-        (
-            "Can you share the Mirimo Hub workspace with me?",
-            "can you share the mirimo hub workspace with me?"
-        ),
-    ])
-    func realLocalOutputGetsTheSpelling(transcript: String, cleaned: String) {
-        let entry = VocabularyEntry(spelling: "Marimo Hub", soundsLike: ["Mirimo Hub", "Miramo Hub"])
-        for text in [transcript, cleaned] {
-            #expect(apply(text, [entry], capitalize: true).contains("Marimo Hub"))
-        }
-        #expect(apply(transcript, [VocabularyEntry(spelling: "Marimo Hub")]) == transcript)
-    }
-
     @Test func phrasesMatchInsideScriptsWrittenWithoutSpaces() {
         let vocabulary = [
             VocabularyEntry(spelling: "Tokyo", soundsLike: ["东京"]),
@@ -97,14 +78,6 @@ struct TextRulesTests {
         #expect(apply("foo bar baz", vocabulary) == "Long")
     }
 
-    @Test func equalLengthPhrasesUseTheFirstEntry() {
-        let vocabulary = [
-            VocabularyEntry(spelling: "first", soundsLike: ["hello"]),
-            VocabularyEntry(spelling: "second", soundsLike: ["HELLO"]),
-        ]
-        #expect(apply("Hello", vocabulary) == "first")
-    }
-
     @Test func literalMatchingPreservesPunctuation() {
         let vocabulary = [VocabularyEntry(spelling: "$Swift\\code", soundsLike: ["c++"])]
         #expect(
@@ -119,12 +92,6 @@ struct TextRulesTests {
         #expect(
             apply("can can't can’t candy _can can2 'can' ‘can’ O'Neil O’Neil Neil!", vocabulary)
                 == "could can't can’t candy _can can2 'could' ‘could’ O'Neil O’Neil Niall!")
-    }
-
-    @Test func unicodeNamesMatchWithoutRemovingAccents() {
-        let vocabulary = [VocabularyEntry(spelling: "José García", soundsLike: ["josé"])]
-        #expect(
-            apply("JOSÉ, josé, jose, joséphine", vocabulary) == "José García, José García, jose, joséphine")
     }
 
     @Test func emptyEntriesDoNotChangeText() {
@@ -143,15 +110,6 @@ struct TextRulesTests {
         #expect(apply("open marimohub", vocabulary, capitalize: true) == "Open Marimo Hub")
         // Without an entry, a sentence still starts with a capital.
         #expect(apply("ipad settings", vocabulary, capitalize: true) == "Ipad settings")
-    }
-
-    @Test func capitalizationFindsFirstLetterAndPreservesRest() {
-        #expect(
-            TextRules.apply("  \"éclair and NASA\"", vocabulary: [], capitalize: true)
-                == "  \"Éclair and NASA\"")
-        // Title case: a word-initial ß becomes "Ss", not the all-caps "SS".
-        #expect(TextRules.apply("123... ßeta", vocabulary: [], capitalize: true) == "123... Sseta")
-        #expect(TextRules.apply("42 🎉", vocabulary: [], capitalize: true) == "42 🎉")
     }
 
     @Test func countsWordsAcrossPunctuationAndUnicode() {

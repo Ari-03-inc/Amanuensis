@@ -15,7 +15,7 @@ enum FileDownload {
     /// `progress` receives the bytes in `file`, a few times a second.
     static func fetch(
         _ url: URL, to file: URL, expectedSize: Int64,
-        configuration: URLSessionConfiguration = .default,
+        configuration: URLSessionConfiguration = .default, retryDelay: Duration = .seconds(1),
         checkResponse: @escaping @Sendable (URLResponse) throws -> Void,
         progress: @escaping @Sendable (Int64) -> Void
     ) async throws {
@@ -29,8 +29,8 @@ enum FileDownload {
                 if size < UInt64(expectedSize) { throw Interrupted() }
                 return
             } catch  where isTransient(error) && attempt < attempts {
-                // Waits 1, 2 and 3 seconds; cancellation ends the wait.
-                try await Task.sleep(for: .seconds(attempt))
+                // Waits 1, 2 and 3 times `retryDelay`; cancellation ends the wait.
+                try await Task.sleep(for: retryDelay * attempt)
                 attempt += 1
             }
         }

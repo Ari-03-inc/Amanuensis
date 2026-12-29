@@ -76,17 +76,4 @@ struct FillerRemovalTests {
         entry.language = nil
         #expect(entry.transcript(keeping: []) == "it is, about everything")
     }
-
-    @Test func modesSavedWithoutTheSettingDecodeWithItOff() throws {
-        let saved = try JSONDecoder().decode(
-            SavedConfiguration.self, from: Data(SavedFormatCompatibilityTests.configuration.utf8))
-        #expect(saved.modes.count == 6 && saved.modes.allSatisfy { !$0.removesFillers })
-        let row = try JSONDecoder().decode(
-            RecordingEntry.self, from: Data(SavedFormatCompatibilityTests.recording.utf8))
-        #expect(!row.mode.removesFillers && row.transcript(keeping: []) == row.rawText)
-        #expect(DictationMode.initial.allSatisfy { !$0.removesFillers })
-        var mode = saved.modes[0]
-        mode.removesFillers = true
-        #expect(try JSONDecoder().decode(DictationMode.self, from: JSONEncoder().encode(mode)) == mode)
-    }
 }

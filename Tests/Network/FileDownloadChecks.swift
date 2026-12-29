@@ -101,7 +101,7 @@ struct FileDownloadChecks {
         configuration.protocolClasses = [DownloadProtocol.self]
         try await FileDownload.fetch(
             URL(string: "https://example.invalid/model.safetensors")!, to: file, expectedSize: expectedSize,
-            configuration: configuration,
+            configuration: configuration, retryDelay: .milliseconds(1),
             checkResponse: { response in
                 if (response as? HTTPURLResponse)?.statusCode == 404 { throw NotFound() }
             }, progress: { _ in })

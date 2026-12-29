@@ -2,10 +2,36 @@
 set -euo pipefail
 app_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$app_root"
+checks_dir="$(mktemp -d "${TMPDIR:-/tmp}/amanuensis-checks.XXXXXX")"
+release_pid=""
+cleanup() {
+    trap '' HUP INT TERM
+    if [[ -n "$release_pid" ]]; then
+        # Killing hdiutil partway strands its helper process, so let the current release check finish.
+        echo "Stopping after the current release check." >&2
+        kill -TERM "$release_pid" 2>/dev/null || true
+        wait "$release_pid" 2>/dev/null || true
+    fi
+    rm -rf "$checks_dir"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# The release checks share nothing with the Swift checks, so they run beside them, one after another.
+(
+    # Bash runs this trap between commands, so a stop never cuts a check short.
+    trap 'exit 143' TERM
+    for check in release-version release-signing update-signing release-publication; do
+        printf '== Scripts/check-%s.sh\n' "$check"
+        "Scripts/check-$check.sh"
+    done
+) </dev/null >"$checks_dir/release.log" 2>&1 &
+release_pid=$!
+
 xcrun swift-format lint --strict --recursive Amanuensis Tests Packages/LocalSpeech/Sources Packages/LocalSpeech/Tests
 swift test
-checks_dir="$(mktemp -d "${TMPDIR:-/tmp}/amanuensis-checks.XXXXXX")"
-trap 'rm -rf "$checks_dir"' EXIT
 xcrun swiftc -swift-version 6 Amanuensis/Core/Domain.swift \
     Amanuensis/Storage/LocalStore.swift Tests/Storage/LocalStoreChecks.swift \
     -o "$checks_dir/storage-checks"
@@ -17,8 +43,13 @@ Scripts/check-playback.sh
 Scripts/check-delivery.sh
 Scripts/check-helper-isolation.sh
 Scripts/check-s1-runner.sh
-Scripts/check-release-version.sh
-Scripts/check-release-signing.sh
-Scripts/check-update-signing.sh
-Scripts/check-release-publication.sh
+
+release_status=0
+wait "$release_pid" || release_status=$?
+release_pid=""
+cat "$checks_dir/release.log"
+if [[ "$release_status" != 0 ]]; then
+    echo "The last release check above failed (exit $release_status)." >&2
+    exit "$release_status"
+fi
 git diff --check

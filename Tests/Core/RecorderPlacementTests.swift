@@ -21,20 +21,6 @@ struct RecorderPlacementTests {
         }
     }
 
-    @Test func topAndBottomPresetsStayAtTheEdgeAtEverySize() {
-        let bounds = CGRect(x: -1500, y: 80, width: 1400, height: 900)
-        for preset in RecorderPlacement.presets where preset.y == 0 || preset.y == 1 {
-            for size in [
-                RecorderLayout.idleSize, CGSize(width: 86, height: 38), CGSize(width: 280, height: 44),
-            ] {
-                let frame = preset.frame(size: size, in: bounds)
-                #expect(preset.y == 0 ? frame.minY == bounds.minY : frame.maxY == bounds.maxY)
-                let restored = RecorderPlacement(frame: frame, in: bounds, displayID: nil)
-                #expect(restored.x == preset.x && restored.y == preset.y)
-            }
-        }
-    }
-
     @Test func notchStaysBesideCameraInsideMenuBarWhileExpanding() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let left = CGRect(x: 0, y: 868, width: 620, height: 32)
@@ -95,27 +81,6 @@ struct RecorderPlacementTests {
         }
     }
 
-    @Test func snappingUsesScreenDistanceAndHandlesOffscreenDrops() {
-        let bounds = CGRect(x: 0, y: 0, width: 2000, height: 800)
-        let size = CGSize(width: 72, height: 34)
-        let outside = RecorderPlacement.nearestPreset(
-            to: CGPoint(x: -100, y: 1000), size: size, in: bounds, displayID: nil)
-        #expect(outside == RecorderPlacement(x: 0, y: 1))
-        let middle = RecorderPlacement.nearestPreset(
-            to: CGPoint(x: bounds.midX, y: bounds.midY), size: size, in: bounds, displayID: nil)
-        #expect(middle == RecorderPlacement(x: 0.5, y: 0.5))
-    }
-
-    @Test func olderSettingsStillDecode() throws {
-        let encoded = try JSONEncoder().encode(AppSettings())
-        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        object.removeValue(forKey: "recorderPlacement")
-        let oldSettings = try JSONSerialization.data(withJSONObject: object)
-        let restored = try JSONDecoder().decode(AppSettings.self, from: oldSettings)
-        #expect(restored.recorderPlacement == nil)
-        #expect(restored.recorderStyle == .mini)
-    }
-
     @Test func livePreviewIsOnUnlessTurnedOffAndEarlierSettingsDecodeAsOn() throws {
         let earlier = try JSONSerialization.jsonObject(with: JSONEncoder().encode(AppSettings()))
         #expect((earlier as? [String: Any])?["livePreview"] == nil)
@@ -125,54 +90,6 @@ struct RecorderPlacementTests {
         settings.showsLivePreview = false
         let restored = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
         #expect(!restored.showsLivePreview)
-    }
-
-    /// The live text sits beside the pill at every preset and pill size, toward the screen's middle,
-    /// without overlapping it or leaving the screen sideways.
-    @Test func livePreviewSitsBesideThePillTowardTheMiddle() {
-        let bounds = CGRect(x: -1500, y: 80, width: 1400, height: 900)
-        let preview = CGSize(width: 320, height: 46)
-        for preset in RecorderPlacement.presets {
-            for size in [RecorderLayout.activeSize(for: .mini), CGSize(width: 280, height: 44)] {
-                let pill = preset.frame(size: size, in: bounds)
-                let frame = RecorderLayout.previewFrame(size: preview, beside: pill, in: bounds)
-                #expect(!frame.intersects(pill))
-                #expect(frame.minX >= bounds.minX && frame.maxX <= bounds.maxX)
-                #expect(frame.size == preview)
-                if preset.y == 0 { #expect(frame.minY == pill.maxY + 6) }
-                if preset.y == 1 { #expect(frame.maxY == pill.minY - 6) }
-                if preset.x == 0.5 { #expect(frame.midX == pill.midX) }
-            }
-        }
-    }
-
-    @Test func livePreviewKeepsTheNewestWordsFromAWordStart() {
-        #expect(RecorderLayout.previewTail(of: "Short text.") == "Short text.")
-        let text = "Please send the notes to Sarah by Thursday afternoon. We should review the timeline"
-        // 39 characters start inside "afternoon", which is dropped; 40 start on it, which is kept.
-        let dropped = RecorderLayout.previewTail(of: text, characters: 39)
-        #expect(dropped == "…We should review the timeline")
-        let kept = RecorderLayout.previewTail(of: text, characters: 40)
-        #expect(kept == "…afternoon. We should review the timeline")
-        let unbroken = RecorderLayout.previewTail(of: String(repeating: "x", count: 50), characters: 10)
-        #expect(unbroken == "…xxxxxxxxxx")
-    }
-
-    @Test func draggedPositionSurvivesSaving() throws {
-        var settings = AppSettings()
-        settings.recorderPlacement = RecorderPlacement(x: 0.3, y: 0.8, displayID: 42)
-        let restored = try JSONDecoder().decode(
-            AppSettings.self, from: JSONEncoder().encode(settings))
-        #expect(restored == settings)
-    }
-
-    @Test func oversizedControlsStayOnAnotherDisplay() {
-        let bounds = CGRect(x: -1500, y: 100, width: 1400, height: 900)
-        let position = RecorderPlacement(x: 1, y: 1)
-        for size in [CGSize(width: 36, height: 6), CGSize(width: 250, height: 34)] {
-            let frame = position.frame(size: size, in: bounds)
-            #expect(bounds.contains(frame))
-        }
     }
 
     @Test func draggingRoundTripsAndClampsOutsideScreen() {

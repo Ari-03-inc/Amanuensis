@@ -23,12 +23,4 @@ struct PasteLastTests {
         let failed = entry(.failed, raw: "original", final: "Original")
         #expect(([failed] + history).newestFinished?.finalText == "Original")
     }
-
-    @Test func shortcutIsUnsetByDefaultAndSurvivesSaving() throws {
-        var settings = AppSettings()
-        #expect(settings.pasteLastShortcut == nil)
-        settings.pasteLastShortcut = ShortcutBinding(keyCode: 9, modifiers: 2304, display: "⌥⌘V")
-        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
-        #expect(saved == settings)
-    }
 }

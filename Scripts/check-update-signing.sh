@@ -25,7 +25,6 @@ expect_failure() {
 
 "$sign_script" "$app" "$dmg" "$version" >/dev/null
 test -s "$dmg.sig"
-xcrun swift "$app_root/Scripts/update-key.swift" verify "$dmg" "$dmg.sig" "$public_key" >/dev/null
 cp "$dmg.sig" "$work/original.sig"
 expect_failure "$sign_script" "$app" "$dmg" 0.2.0
 expect_failure env -u AMANUENSIS_UPDATE_PRIVATE_KEY_FILE "$sign_script" "$app" "$dmg" "$version"

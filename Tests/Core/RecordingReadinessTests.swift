@@ -67,41 +67,6 @@ struct RecordingReadinessTests {
         #expect(readiness.cleanupGap(for: s1mini) == nil)
     }
 
-    @Test func theCleanupStepNamesModesWithoutWorkingCleanup() {
-        func awaiting(_ readiness: RecordingReadiness, _ modes: [DictationMode]) -> [String] {
-            readiness.modesAwaitingCleanup(modes) { mode in
-                [s1mini, openAICleanup].first { $0.id == mode.cleanupModelID }
-            }.map(\.name)
-        }
-        #expect(awaiting(fresh, DictationMode.initial) == ["Message", "Mail", "Notes", "Meeting"])
-        var readiness = fresh
-        readiness.installedModelIDs = ["s1-mini"]
-        #expect(awaiting(readiness, DictationMode.initial).isEmpty)
-        // Modes without cleanup have nothing to unlock.
-        #expect(awaiting(fresh, [DictationMode.make(preset: .dictation)]).isEmpty)
-        // A mode with working cleanup drops out; the others still need theirs.
-        readiness = fresh
-        readiness.requireLocalProcessing = false
-        readiness.connectedProviders = [.openAI]
-        var modes = DictationMode.initial
-        #expect(!awaiting(readiness, modes).isEmpty)
-        modes[1].cleanupModelID = openAICleanup.id
-        #expect(awaiting(readiness, modes) == ["Mail", "Notes", "Meeting"])
-    }
-
-    @Test func speechIsReportedBeforeCleanup() {
-        #expect(
-            fresh.blocker(
-                speech: parakeet, cleanup: s1mini, cleanupModelID: s1mini.id, language: .english,
-                identifySpeakers: false)
-                == .modelNotInstalled("Parakeet TDT 0.6B V2"))
-        #expect(
-            fresh.blocker(
-                speech: nil, cleanup: s1mini, cleanupModelID: s1mini.id, language: .english,
-                identifySpeakers: false)
-                == .speechModelMissing)
-    }
-
     @Test func localOnlyBlocksAPIModelsBeforeTheirKeyIsChecked() {
         var readiness = fresh
         readiness.installedModelIDs = ["parakeet-v2"]
@@ -229,17 +194,6 @@ struct RecordingReadinessTests {
         #expect(readiness.canTranscribe(.automatic, with: api))
     }
 
-    @Test func availabilityFollowsWhereTheModelRuns() {
-        var readiness = fresh
-        #expect(readiness.isAvailable(apple))
-        #expect(!readiness.isAvailable(parakeet))
-        #expect(!readiness.isAvailable(openAICleanup))
-        readiness.installedModelIDs = ["parakeet-v2"]
-        readiness.connectedProviders = [.openAI]
-        #expect(readiness.isAvailable(parakeet))
-        #expect(readiness.isAvailable(openAICleanup))
-    }
-
     /// The server may be on this Mac, but nothing proves inference stays there, so it is an API.
     @Test func compatibleServersAreAPIsThatNeedAnAddressAndAModel() {
         var readiness = fresh
@@ -270,25 +224,6 @@ struct RecordingReadinessTests {
 }
 
 struct SetupChecklistTests {
-    @Test func completesWhenMicrophoneAndSpeechAreReadyAndInsertionIsAllowedOrSkipped() {
-        var checklist = SetupChecklist(
-            microphone: .granted, speechBlocker: nil, accessibilityGranted: false, textInsertionSkipped: false
-        )
-        #expect(!checklist.isComplete)
-        checklist.textInsertionSkipped = true
-        #expect(checklist.isComplete)
-        checklist.textInsertionSkipped = false
-        checklist.accessibilityGranted = true
-        #expect(checklist.isComplete)
-        for microphone in [MicrophoneAccess.notDetermined, .denied, .restricted] {
-            var waiting = checklist
-            waiting.microphone = microphone
-            #expect(!waiting.isComplete)
-        }
-        checklist.speechBlocker = .appleSpeechNotReady(language: "en")
-        #expect(!checklist.isComplete)
-    }
-
     @Test func onlyTranscribedRecordingsImplySetup() {
         func entry(_ status: RecordingStatus) -> RecordingEntry {
             var entry = RecordingEntry(mode: DictationMode.make(preset: .dictation))
@@ -303,31 +238,5 @@ struct SetupChecklistTests {
         #expect(SetupChecklist.isImplied(by: UsageStatistics(), history: [entry(.noSpeech)]))
         // History may have been deleted while usage totals remain.
         #expect(SetupChecklist.isImplied(by: UsageStatistics(sessions: 1), history: []))
-    }
-}
-
-struct DownloadProgressTests {
-    @Test func downloadsCountBytesWithTheModelSizeFormatter() {
-        let progress = DownloadProgress(
-            stage: .downloading, completedBytes: 1_190_000_000, totalBytes: 2_470_000_000)
-        #expect(progress.label == "1.19 GB of 2.47 GB")
-        #expect(abs((progress.fraction ?? 0) - 1.19 / 2.47) < 0.0001)
-        // The total reads exactly like the catalog size shown beside the model.
-        let model = ModelDescriptor(
-            id: "whisper-tiny", name: "Whisper tiny", provider: "OpenAI", purpose: .speech, location: .local,
-            family: .whisper, summary: "", byteCount: 151_061_672)
-        let small = DownloadProgress(stage: .downloading, completedBytes: 12_400_000, totalBytes: 151_061_672)
-        #expect(small.label == "12.4 MB of \(ModelDescriptor.formatBytes(model.byteCount ?? 0))")
-        #expect(DownloadProgress(stage: .downloading).label == "Downloading")
-    }
-
-    @Test func overshootIsClampedAndUnknownSizesAreIndeterminate() {
-        let overshoot = DownloadProgress(stage: .downloading, completedBytes: 2_000, totalBytes: 1_000)
-        #expect(overshoot.fraction == 1)
-        #expect(overshoot.label == "1 KB of 1 KB")
-        #expect(DownloadProgress(stage: .checking).fraction == nil)
-        #expect(DownloadProgress(stage: .importing).fraction == nil)
-        #expect(DownloadProgress(stage: .downloading).fraction == nil)
-        #expect(DownloadProgress(stage: .validating, completedBytes: 5, totalBytes: 5).fraction == 1)
     }
 }

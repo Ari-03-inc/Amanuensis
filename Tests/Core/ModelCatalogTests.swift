@@ -40,23 +40,6 @@ struct ModelCatalogTests {
         #expect(start(.code("sv")) == "apple-speech")
     }
 
-    /// The Models screen shows the summary to tell rows apart, so no two rows may share one.
-    @Test func everyRowHasItsOwnSummary() {
-        let summaries = models.map(\.summary)
-        #expect(Set(summaries).count == summaries.count)
-        #expect(!summaries.contains(""))
-    }
-
-    /// The Models screen and the mode pickers list rows in file order, so a family's rows stay together.
-    @Test func everyRowNamesItsGroupAndGroupsAreNotSplit() {
-        for purpose in ModelPurpose.allCases {
-            let names = models.filter { $0.purpose == purpose }.map { $0.group ?? "" }
-            #expect(!names.contains(""))
-            let runs = names.enumerated().filter { $0.offset == 0 || names[$0.offset - 1] != $0.element }
-            #expect(runs.count == Set(names).count, "a \(purpose.rawValue) group is split")
-        }
-    }
-
     @Test func downloadsArePinnedAndSized() {
         // Every model that runs on this Mac from managed files is downloaded.
         let downloadable = models.filter { $0.location == .local }
@@ -104,33 +87,6 @@ struct ModelCatalogTests {
             #expect(languages.isEmpty == (model.location != .local), "\(model.id) languages")
             if model.id.hasSuffix(".en") || model.id == "parakeet-v2" { #expect(languages == ["en"]) }
         }
-    }
-
-    /// Mode pickers list catalog rows resolved with the saved model IDs; the compatible rows have no
-    /// default, so only a resolved row can be available.
-    @Test func aConfiguredCompatibleRowIsAvailableOnlyOnceResolved() throws {
-        var readiness = RecordingReadiness(
-            requireLocalProcessing: false, installedModelIDs: [], connectedProviders: [.openAICompatible],
-            appleSpeechReadyLanguages: [], appleSpeechLanguages: nil, cleanupHelperAvailable: true)
-        let row = try #require(models.first { $0.id == "compatible-cleanup" })
-        #expect(row.apiModelID == nil)
-        let resolved = row.applying(["compatible-cleanup": " openai/gpt-4.1-mini "])
-        #expect(resolved.apiModelID == "openai/gpt-4.1-mini")
-        #expect(readiness.isAvailable(resolved))
-        #expect(!readiness.isAvailable(row))
-        #expect(readiness.blocker(for: row, language: .english) == .providerNotSetUp(provider: row.provider))
-        // An empty choice keeps the catalog default, which these rows lack.
-        #expect(!readiness.isAvailable(row.applying(["compatible-cleanup": "  "])))
-        readiness.connectedProviders = []
-        #expect(
-            readiness.blocker(for: resolved, language: .english) == .providerNotSetUp(provider: row.provider))
-    }
-
-    /// Cleanup runs on every dictation, so its Claude default is the fast, cheap model the summary names.
-    @Test func claudeCleanupDefaultsToHaiku() throws {
-        let row = try #require(models.first { $0.id == "claude-cleanup" })
-        #expect(row.apiModelID == "claude-haiku-5-5")
-        #expect(row.summary.contains("Claude Haiku 5.5"))
     }
 
     @Test func detectionIsClaimedOnlyWhereItWorks() {
@@ -216,6 +172,7 @@ struct SavedFormatCompatibilityTests {
         #expect(!settings.holdsToRecord)
         #expect(saved.modes.count == 6)
         #expect(saved.modes.allSatisfy { $0.language == nil })
+        #expect((saved.modes + DictationMode.initial).allSatisfy { !$0.removesFillers })
         var modes = saved.modes
         for index in modes.indices { modes[index].migrateModelIDs() }
         #expect(

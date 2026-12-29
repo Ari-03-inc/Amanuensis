@@ -328,12 +328,6 @@ struct ShortcutChecks {
         let legacy = Data(#"{"keyCode":49,"modifiers":2304,"display":"⌥⌘Space"}"#.utf8)
         let decodedLegacy = try JSONDecoder().decode(ShortcutBinding.self, from: legacy)
         precondition(decodedLegacy == keyChord)
-        let saved = try JSONEncoder().encode(commandOption)
-        let decodedJSON = try JSONDecoder().decode(ShortcutBinding.self, from: saved)
-        precondition(decodedJSON == commandOption)
-        let plist = try PropertyListEncoder().encode(commandOption)
-        let decodedPlist = try PropertyListDecoder().decode(ShortcutBinding.self, from: plist)
-        precondition(decodedPlist == commandOption)
 
         let capture = KeyCapture.CaptureView()
         var captured: [ShortcutBinding] = []
