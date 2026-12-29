@@ -159,7 +159,7 @@ struct SavedFormatCompatibilityTests {
         """#
 
     @Test func configurationFromBeforeLanguagesLoadsWithoutOne() throws {
-        let saved = try JSONDecoder().decode(SavedConfiguration.self, from: Data(Self.configuration.utf8))
+        var saved = try JSONDecoder().decode(SavedConfiguration.self, from: Data(Self.configuration.utf8))
         #expect(saved.settings.dictationLanguage == nil)
         #expect(saved.settings.recorderStyle == .notch)
         #expect(saved.settings.pasteLastShortcut == nil)
@@ -179,6 +179,7 @@ struct SavedFormatCompatibilityTests {
             modes.map(\.speechModelID).prefix(3) == ["whisper-tiny", "groq-transcribe", "openai-transcribe"])
         // The old pair only fixed capitals, which a spelling does in any case.
         #expect(saved.vocabulary.map(\.spelling) == ["Amanuensis"] && saved.vocabulary[0].soundsLike.isEmpty)
+        saved.modes[0].removesFillers = true
         let reencoded = try JSONEncoder().encode(saved)
         let again = try JSONDecoder().decode(SavedConfiguration.self, from: reencoded)
         #expect(again.modes == saved.modes)
