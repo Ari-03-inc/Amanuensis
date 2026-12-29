@@ -38,7 +38,6 @@ jobs:
 
   dmg:
     name: Build DMG
-    needs: checks
     runs-on: macos-26
     # Holds the Developer ID secrets. It admits only main and release tags; see docs/release-signing.md.
     environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'release' || '' }}
@@ -112,7 +111,7 @@ jobs:
 
   publish:
     name: Publish nightly
-    needs: dmg
+    needs: [checks, dmg]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
