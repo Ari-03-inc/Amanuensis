@@ -18,10 +18,12 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
+# GitHub's Macs are free here but often unavailable, and it drops a job that waits 15 minutes for
+# one. Any rerun uses Blacksmith's, which are paid. retry.yml reruns dropped jobs.
 jobs:
   checks:
     name: Checks
-    runs-on: macos-26
+    runs-on: ${{ github.run_attempt == 1 && 'macos-26' || 'blacksmith-6vcpu-macos-26' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -38,7 +40,7 @@ jobs:
 
   dmg:
     name: Build DMG
-    runs-on: macos-26
+    runs-on: ${{ github.run_attempt == 1 && 'macos-26' || 'blacksmith-6vcpu-macos-26' }}
     # Holds the Developer ID secrets. It admits only main and release tags; see docs/release-signing.md.
     environment: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'release' || '' }}
     timeout-minutes: 90
