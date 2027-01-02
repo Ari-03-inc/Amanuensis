@@ -13,6 +13,7 @@ on:
 permissions:
   actions: write
   contents: read
+  pull-requests: read
 
 jobs:
   retry:
@@ -44,7 +45,7 @@ jobs:
           fi
           # A rerun would cancel the newer commit's build. Pushes to main and tags never cancel each other.
           if [[ "$EVENT" == pull_request ]]; then
-            tip="$(gh api "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha || true)"
+            tip="$(gh pr list --head "$BRANCH" --state open --json headRefOid --jq '.[0].headRefOid')"
             if [[ "$tip" != "$SHA" ]]; then
               echo "$BRANCH has moved on from $SHA, so this is not retried."
               exit 0
