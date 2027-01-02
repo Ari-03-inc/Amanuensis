@@ -2,7 +2,7 @@ name: Retry
 
 # Reruns a build once when the cause was not the code:
 # - GitHub had no Mac free and dropped the job. The rerun uses Blacksmith's Macs.
-# - Only publishing failed, for example on a GitHub API error. Scripts/publish-release.sh is safe to repeat.
+# - Only publishing a nightly failed, for example on a GitHub API error. Scripts/publish-release.sh is safe to repeat.
 # A job that started and then failed is a real failure and is left alone.
 
 on:
@@ -37,7 +37,7 @@ jobs:
           jobs="$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100")"
           failed="$(jq -r '.jobs[]
             | select(.conclusion | IN("success", "skipped") | not)
-            | select((.steps | length) > 0 and (.name | startswith("Publish ") | not))
+            | select((.steps | length) > 0 and .name != "Publish nightly")
             | .name' <<<"$jobs")"
           if [[ -n "$failed" ]]; then
             echo "These jobs ran and failed, so this is not retried: $failed"
